@@ -12,6 +12,7 @@ help:
 	@echo "make ocr IMAGE=poster.jpg [OUT=x.txt]   Extract text from a poster, then review it"
 	@echo "make review FILE=lineup.txt             Review and correct an existing lineup file"
 	@echo "make playlist NAME=\"...\" ARTISTS=x.txt  Create or update a Spotify playlist from a lineup file"
+	@echo "    add DRY_RUN=1                       ...or only list what it would do, with no Spotify requests"
 	@echo "make clean                              Remove .venv, Python caches and the saved Spotify login"
 
 install:
@@ -34,7 +35,7 @@ review:
 
 playlist:
 	@test -n "$(NAME)" && test -n "$(ARTISTS)" || { echo "Usage: make playlist NAME=\"Playlist name\" ARTISTS=path/to/lineup.txt"; exit 1; }
-	uv run headliner_playlist_create.py --playlist "$(NAME)" --artists "$(ARTISTS)"
+	uv run headliner_playlist_create.py --playlist "$(NAME)" --artists "$(ARTISTS)" $(if $(DRY_RUN),--dry-run)
 
 clean:
 	rm -rf .venv
