@@ -1,0 +1,37 @@
+# Run these targets from the festival-ocr/ folder.
+
+# Pick up SPOTIFY_CACHE_PATH (and the rest) from .env when it exists.
+-include .env
+SPOTIFY_CACHE_PATH ?= .cache
+
+.DEFAULT_GOAL := help
+.PHONY: help install ocr playlist clean
+
+help:
+	@echo "make install                            Install tesseract, uv and Python deps; create .env"
+	@echo "make ocr IMAGE=poster.jpg [OUT=x.txt]   Extract text from a festival poster"
+	@echo "make playlist NAME=\"...\" ARTISTS=x.txt  Create or update a Spotify playlist from a lineup file"
+	@echo "make clean                              Remove .venv, Python caches and the saved Spotify login"
+
+install:
+	brew bundle install --file=Brewfile --no-upgrade
+	uv sync
+	@if [ -f .env ]; then \
+		echo ".env already exists, leaving it unchanged."; \
+	else \
+		cp .env.example .env; \
+		echo "Created .env from .env.example. Set SPOTIFY_CLIENT_ID in it before running the playlist script."; \
+	fi
+
+ocr:
+	@test -n "$(IMAGE)" || { echo "Usage: make ocr IMAGE=path/to/poster.jpg [OUT=path/to/output.txt]"; exit 1; }
+	uv run festival_ocr.py "$(IMAGE)" $(if $(OUT),--output "$(OUT)")
+
+playlist:
+	@test -n "$(NAME)" && test -n "$(ARTISTS)" || { echo "Usage: make playlist NAME=\"Playlist name\" ARTISTS=path/to/lineup.txt"; exit 1; }
+	uv run headliner_playlist_create.py --playlist "$(NAME)" --artists "$(ARTISTS)"
+
+clean:
+	rm -rf .venv
+	rm -f "$(SPOTIFY_CACHE_PATH)"
+	find . -type d -name __pycache__ -prune -exec rm -rf {} +
