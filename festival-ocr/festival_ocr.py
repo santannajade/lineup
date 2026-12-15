@@ -6,6 +6,39 @@ from pathlib import Path
 import pytesseract
 from PIL import Image, UnidentifiedImageError
 
+from split_guess import Word
+from lineup_review import (
+    confirm_overwrite,
+    is_interactive,
+    print_saved,
+    run_review,
+    save_lineup,
+)
+
+
+def group_lines(data):
+    """
+    Group Tesseract's word-level output (image_to_data) into lines.
+    Returns a list of lines, each a list of Words with their positions,
+    in reading order.
+    """
+
+    lines = {}
+    for i, text in enumerate(data["text"]):
+        text = text.strip()
+        if not text:
+            continue
+        key = (data["block_num"][i], data["par_num"][i], data["line_num"][i])
+        lines.setdefault(key, []).append(
+            Word(
+                text=text,
+                left=data["left"][i],
+                width=data["width"][i],
+                height=data["height"][i],
+            )
+        )
+    return list(lines.values())
+
 
 def parse_arguments():
     parser = argparse.ArgumentParser(
@@ -29,7 +62,16 @@ def parse_arguments():
         "--output",
         type=Path,
         default=None,
-        help="Optional path to save the extracted text."
+        help=(
+            "Where to save the lineup "
+            "(default: the image's name with .txt, next to the image)."
+        )
+    )
+
+    parser.add_argument(
+        "--no-review",
+        action="store_true",
+        help="Skip the interactive review and save the raw OCR lines."
     )
 
     parser.add_argument(
@@ -64,6 +106,14 @@ def main():
         print(f"Error: Not a file: {args.image_path}")
         sys.exit(1)
 
+    # Decide where the lineup goes, and check for an existing file before
+    # doing any work, so a declined overwrite doesn't waste a review.
+    output = args.output or args.image_path.with_suffix(".txt")
+    if not confirm_overwrite(output):
+        print("Nothing saved.")
+        # Declining is not an error; refusing to overwrite without a terminal is.
+        sys.exit(0 if is_interactive() else 1)
+
     try:
         # Load image.
         image = Image.open(args.image_path)
@@ -72,46 +122,29 @@ def main():
         print(f"Image dimensions: {image.size}")
         print(f"OCR language: {args.lang}")
 
-        # Extract text.
-        extracted_text = pytesseract.image_to_string(
+        # Extract text word by word, with positions. One OCR pass gives the
+        # lines, the word gaps used to guess splits, and confidence scores.
+        data = pytesseract.image_to_data(
             image,
             lang=args.lang,
-            timeout=60
+            timeout=60,
+            output_type=pytesseract.Output.DICT
         )
 
-        print(f"\nPost processing: {args.image_path}")
+        line_words = group_lines(data)
+        lines = [" ".join(word.text for word in words) for words in line_words]
 
-        # Split extracted text into individual lines
-        lines = extracted_text.splitlines()
-        # Remove empty lines and whitespace
-        lines = [line.strip() for line in lines if line.strip()]
         # Display processed lines
+        print()
         print("\n".join(lines))
         print(f"\nTotal lines extracted: {len(lines)}")
 
-        print("\n" + "=" * 60)
-        print("EXTRACTED TEXT")
-        print("=" * 60)
-        print(lines)
-
-        # Optionally save extracted text.
-        if args.output:
-            processed_text = "\n".join(lines)
-            args.output.parent.mkdir(parents=True, exist_ok=True)
-            args.output.write_text(processed_text, encoding="utf-8")
-            print(f"\nOutput saved to: {args.output}")
-
-        # Optionally display word-level confidence scores.
+        # Optionally display word-level confidence scores (shown before the
+        # review, since low scores help spot junk lines).
         if args.confidence:
             print("\n" + "=" * 60)
             print("WORD-LEVEL OCR CONFIDENCE")
             print("=" * 60)
-
-            data = pytesseract.image_to_data(
-                image,
-                lang=args.lang,
-                output_type=pytesseract.Output.DICT
-            )
 
             for i, word in enumerate(data["text"]):
                 word = word.strip()
@@ -143,6 +176,29 @@ def main():
     except Exception as e:
         print(f"Unexpected error: {e}")
         sys.exit(1)
+
+    # Human-in-the-loop review, unless skipped or there's no terminal to ask in.
+    if args.no_review:
+        save_lineup(output, lines)
+        print_saved(output, len(lines), "raw OCR line", " (not reviewed)")
+        return
+
+    if not is_interactive():
+        print(
+            "\nWarning: no interactive terminal, so the review was skipped. "
+            "Run `make review` on the saved file to review it."
+        )
+        save_lineup(output, lines)
+        print_saved(output, len(lines), "raw OCR line", " (not reviewed)")
+        return
+
+    artists = run_review(lines, line_words)
+    if artists is None:
+        print("Nothing saved.")
+        return
+
+    save_lineup(output, artists)
+    print_saved(output, len(artists))
 
 
 if __name__ == "__main__":

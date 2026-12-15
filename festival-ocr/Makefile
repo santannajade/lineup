@@ -5,11 +5,12 @@
 SPOTIFY_CACHE_PATH ?= .cache
 
 .DEFAULT_GOAL := help
-.PHONY: help install ocr playlist clean
+.PHONY: help install ocr review playlist clean
 
 help:
 	@echo "make install                            Install tesseract, uv and Python deps; create .env"
-	@echo "make ocr IMAGE=poster.jpg [OUT=x.txt]   Extract text from a festival poster"
+	@echo "make ocr IMAGE=poster.jpg [OUT=x.txt]   Extract text from a poster, then review it"
+	@echo "make review FILE=lineup.txt             Review and correct an existing lineup file"
 	@echo "make playlist NAME=\"...\" ARTISTS=x.txt  Create or update a Spotify playlist from a lineup file"
 	@echo "make clean                              Remove .venv, Python caches and the saved Spotify login"
 
@@ -26,6 +27,10 @@ install:
 ocr:
 	@test -n "$(IMAGE)" || { echo "Usage: make ocr IMAGE=path/to/poster.jpg [OUT=path/to/output.txt]"; exit 1; }
 	uv run festival_ocr.py "$(IMAGE)" $(if $(OUT),--output "$(OUT)")
+
+review:
+	@test -n "$(FILE)" || { echo "Usage: make review FILE=path/to/lineup.txt"; exit 1; }
+	uv run lineup_review.py "$(FILE)"
 
 playlist:
 	@test -n "$(NAME)" && test -n "$(ARTISTS)" || { echo "Usage: make playlist NAME=\"Playlist name\" ARTISTS=path/to/lineup.txt"; exit 1; }

@@ -4,10 +4,11 @@ version = "0.1.0"
 description = "Turn a festival poster into a lineup list, then into a Spotify playlist."
 requires-python = ">=3.12"
 dependencies = [
-    "pillow>=13.0.0",        # image loading (imported as PIL)
-    "pytesseract>=0.3.13",   # Python wrapper for the tesseract binary
-    "python-dotenv>=1.2.4",  # loads .env into os.environ
-    "spotipy>=2.26.0",       # Spotify Web API client
+    "pillow>=13.0.0",         # image loading (imported as PIL)
+    "prompt-toolkit>=3.0.53", # interactive prompts with pre-filled, editable text
+    "pytesseract>=0.3.13",    # Python wrapper for the tesseract binary
+    "python-dotenv>=1.2.4",   # loads .env into os.environ
+    "spotipy>=2.26.0",        # Spotify Web API client
 ]
 
 [tool.uv]
