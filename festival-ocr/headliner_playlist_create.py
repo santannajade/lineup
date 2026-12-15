@@ -2,8 +2,77 @@ import os
 import spotipy
 import argparse
 import sys
+from dataclasses import dataclass
 from pathlib import Path
+from dotenv import load_dotenv
+from spotipy.cache_handler import CacheFileHandler
 from spotipy.oauth2 import SpotifyPKCE
+
+
+# Folder this script lives in. .env and relative cache paths resolve from here,
+# not from the folder the script is run from.
+SCRIPT_DIR = Path(__file__).resolve().parent
+
+# Defaults for every setting. .env.example mirrors these values.
+DEFAULT_CLIENT_ID = "SPOTIFY_CLIENT_ID"  # placeholder; must be replaced in .env
+DEFAULT_REDIRECT_URI = "http://127.0.0.1:8888"
+DEFAULT_CACHE_PATH = ".cache"
+DEFAULT_TRACK_LIMIT_PER_ARTIST = 3
+
+
+@dataclass(frozen=True)
+class Config:
+    client_id: str
+    redirect_uri: str
+    cache_path: Path
+    track_limit_per_artist: int
+
+
+def load_config():
+    """
+    Read settings from festival-ocr/.env (if present) and the environment.
+    Variables already set in the shell take precedence over .env.
+    """
+
+    load_dotenv(SCRIPT_DIR / ".env")
+
+    client_id = os.getenv("SPOTIFY_CLIENT_ID", DEFAULT_CLIENT_ID).strip()
+    if not client_id or client_id == DEFAULT_CLIENT_ID:
+        print(
+            "Error: SPOTIFY_CLIENT_ID is not set.\n"
+            f"Add your Spotify app's client ID to {SCRIPT_DIR / '.env'}\n"
+            "(create an app at https://developer.spotify.com/dashboard)."
+        )
+        sys.exit(1)
+
+    redirect_uri = os.getenv("SPOTIFY_REDIRECT_URI", DEFAULT_REDIRECT_URI).strip()
+
+    cache_path = Path(
+        os.getenv("SPOTIFY_CACHE_PATH", DEFAULT_CACHE_PATH)
+    ).expanduser()
+    if not cache_path.is_absolute():
+        cache_path = SCRIPT_DIR / cache_path
+
+    raw_limit = os.getenv(
+        "TRACK_LIMIT_PER_ARTIST", str(DEFAULT_TRACK_LIMIT_PER_ARTIST)
+    )
+    try:
+        track_limit_per_artist = int(raw_limit)
+    except ValueError:
+        track_limit_per_artist = 0
+    if track_limit_per_artist < 1:
+        print(
+            f"Error: TRACK_LIMIT_PER_ARTIST must be a positive whole number, "
+            f"got '{raw_limit}'."
+        )
+        sys.exit(1)
+
+    return Config(
+        client_id=client_id,
+        redirect_uri=redirect_uri,
+        cache_path=cache_path,
+        track_limit_per_artist=track_limit_per_artist,
+    )
 
 
 def parse_arguments():
@@ -28,17 +97,16 @@ def parse_arguments():
     return parser.parse_args()
 
 
-def initialize_spotify():
-    # Spotify application configuration
-    CLIENT_ID = "SCRIPT_SPOTIFY_CLIENT_ID"
-    REDIRECT_URI = "http://127.0.0.1:8888/callback"
+def initialize_spotify(config):
     SCOPE = "user-library-read playlist-modify-private playlist-read-private"
 
-    # Initialize OAuth / PKCE authentication
+    # Initialize OAuth / PKCE authentication.
+    # The login token is saved to config.cache_path and reused on later runs.
     auth_manager = SpotifyPKCE(
-        client_id=CLIENT_ID,
-        redirect_uri="http://127.0.0.1:8888",
-        scope=SCOPE
+        client_id=config.client_id,
+        redirect_uri=config.redirect_uri,
+        scope=SCOPE,
+        cache_handler=CacheFileHandler(cache_path=str(config.cache_path))
     )
 
     # Initialize Spotify client
@@ -274,7 +342,7 @@ def create_playlist_from_artists(sp, artists, playlist_id, tracks_per_artist=5, 
                 sp=sp,
                 artist=selected_artist,
                 playlist_id=playlist_id,
-                singles_to_get=5,
+                singles_to_get=tracks_per_artist,
                 market="US"
             )
         except Exception as e:
@@ -311,6 +379,7 @@ def create_playlist_from_artists(sp, artists, playlist_id, tracks_per_artist=5, 
 
 def main():
     args = parse_arguments()
+    config = load_config()
 
     # Validate artist file
     if not args.artists.exists() or not args.artists.is_file():
@@ -333,7 +402,7 @@ def main():
         print(f"  - {artist}")
 
     # Initialize Spotify
-    sp = initialize_spotify()
+    sp = initialize_spotify(config)
 
     # Find or create playlist
     playlist = get_or_create_playlist(
@@ -356,7 +425,7 @@ def main():
         sp=sp,
         artists=artists,
         playlist_id=playlist["id"],
-        tracks_per_artist=5,
+        tracks_per_artist=config.track_limit_per_artist,
         market="US"
     )
 
