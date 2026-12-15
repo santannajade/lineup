@@ -1,0 +1,16 @@
+# Python virtual environments
+.venv/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Local config (copy .env.example to .env)
+.env
+
+# spotipy OAuth token cache
+.cache
+.cache-*
+
+# macOS
+.DS_Store
