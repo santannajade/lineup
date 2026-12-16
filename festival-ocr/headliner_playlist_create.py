@@ -178,8 +178,8 @@ class PacedSpotify(spotipy.Spotify):
     A Spotify client that leaves at least `interval` seconds between Web API
     requests, to stay well under Spotify's rate limit.
 
-    Every spotipy API call (including paging with next() and raw _post calls)
-    goes through _internal_call, so pacing it there covers them all. Time spent
+    Every spotipy API call (including paging with next()) goes through
+    _internal_call, so pacing it there covers them all. Time spent
     elsewhere, such as choosing between artist matches, counts toward the wait.
     """
 
@@ -678,12 +678,8 @@ def add_tracks_to_playlist(sp, state, playlist_id, track_uris):
         batch = track_uris[start:start + ADD_BATCH_SIZE]
 
         set_step("adding tracks to the playlist")
-        # Spotify's newer API uses /items rather than /tracks.
-        # (Replacing this private call is plan step 5.)
-        sp._post(
-            f"playlists/{playlist_id}/items",
-            payload={"uris": batch}
-        )
+        # spotipy 2.26+ posts this to Spotify's playlists/{id}/items endpoint.
+        sp.playlist_add_items(playlist_id, batch)
         state.record("add", key, batch=batch_number, count=len(batch))
 
 
