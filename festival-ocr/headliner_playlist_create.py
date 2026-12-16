@@ -862,16 +862,17 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
 
     print("\nSetup (checked locally):")
     if client_id_is_set(config.client_id):
-        print("  Client ID:    set")
+        print("  Client ID:              set")
     else:
-        print(f"  Client ID:    NOT SET. A real run needs it in {SCRIPT_DIR / '.env'}")
-    print(f"  Redirect URI: {config.redirect_uri}")
+        print(f"  Client ID:              NOT SET. A real run needs it in {SCRIPT_DIR / '.env'}")
+    print(f"  Redirect URI:           {config.redirect_uri}")
     if config.cache_path.exists():
-        print(f"  Login:        saved token found at {config.cache_path}")
+        print(f"  Login:                  saved token found at {config.cache_path}")
     else:
-        print(f"  Login:        no saved token; a browser sign-in will open "
+        print(f"  Login:                  no saved token; a browser sign-in will open "
               f"(token saved to {config.cache_path})")
-    print(f"  Keep awake:   {'on' if config.keep_awake else 'off'} (KEEP_AWAKE)")
+    print(f"  Track limit per artist: {limit} (TRACK_LIMIT_PER_ARTIST)")
+    print(f"  Keep awake:             {'on' if config.keep_awake else 'off'} (KEEP_AWAKE)")
 
     if rate_limit_until:
         left = format_duration((rate_limit_until - datetime.now()).total_seconds())
