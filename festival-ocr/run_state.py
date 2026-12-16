@@ -1,0 +1,141 @@
+"""
+Saved progress for an interrupted playlist run.
+
+A run's state lives in festival-ocr/.runs/<artist-file-name>.json while the run
+is unfinished, and is deleted when it finishes. It holds the run's inputs plus
+an append-only log of operations already completed: each Spotify request that
+succeeded, and each answer the operator gave. It's a record, not a queue:
+nothing is written for operations that haven't happened yet.
+
+Resuming replays the log. Every operation has a `key` (e.g. "search:3"); when
+the run reaches an operation whose key is already logged, it reuses the logged
+result instead of sending the request or asking again.
+"""
+
+import json
+import os
+import tempfile
+from datetime import datetime
+from pathlib import Path
+
+STATE_VERSION = 1
+
+
+class StateFileError(Exception):
+    """The state file exists but can't be read or isn't in a known format."""
+
+
+def now_iso():
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def write_json_atomically(path, data):
+    """
+    Write `data` to a temporary file next to `path`, then rename it over
+    `path`. A crash or Ctrl-C mid-write leaves the old file intact.
+    """
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+class RunState:
+    def __init__(self, path, inputs, started_at=None, operations=None):
+        self.path = Path(path)
+        self.inputs = inputs
+        self.started_at = started_at or now_iso()
+        self.operations = operations if operations is not None else []
+        self._by_key = {
+            entry["key"]: entry for entry in self.operations if "key" in entry
+        }
+
+    @classmethod
+    def load(cls, path):
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            raise StateFileError(f"can't read {path}: {e}") from e
+
+        if (
+            not isinstance(data, dict)
+            or data.get("version") != STATE_VERSION
+            or not isinstance(data.get("inputs"), dict)
+            or not isinstance(data.get("operations"), list)
+        ):
+            raise StateFileError(
+                f"{path} isn't a run state file this version of the script understands"
+            )
+        return cls(path, data["inputs"], data.get("started_at"), data["operations"])
+
+    def exists(self):
+        return self.path.exists()
+
+    def get(self, key):
+        """The logged entry for `key`, or None if that operation hasn't run yet."""
+        return self._by_key.get(key)
+
+    def latest(self, op):
+        """The most recent entry of type `op`, or None."""
+        for entry in reversed(self.operations):
+            if entry["op"] == op:
+                return entry
+        return None
+
+    def record(self, op, key=None, **fields):
+        """Append a completed operation to the log and save straight away."""
+
+        entry = {"at": now_iso(), "op": op}
+        if key is not None:
+            entry["key"] = key
+        entry.update(fields)
+        self.operations.append(entry)
+        if key is not None:
+            self._by_key[key] = entry
+        self.save()
+        return entry
+
+    def save(self):
+        write_json_atomically(self.path, {
+            "version": STATE_VERSION,
+            "inputs": self.inputs,
+            "started_at": self.started_at,
+            "operations": self.operations,
+        })
+
+    def delete(self):
+        self.path.unlink(missing_ok=True)
+
+    def last_saved(self):
+        return self.operations[-1]["at"] if self.operations else self.started_at
+
+
+# A rate limit applies to the whole Spotify app, not to one run, so the wait
+# Spotify asked for is also kept in a small marker file that every run checks,
+# whichever artist file it's for.
+
+def read_rate_limit(marker):
+    """The `not_before` time in the marker file, or None if there's none."""
+    try:
+        data = json.loads(Path(marker).read_text(encoding="utf-8"))
+        return datetime.fromisoformat(data["not_before"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def write_rate_limit(marker, not_before):
+    write_json_atomically(Path(marker), {
+        "not_before": not_before.isoformat(timespec="seconds"),
+    })

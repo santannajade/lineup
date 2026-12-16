@@ -12,5 +12,8 @@ __pycache__/
 .cache
 .cache-*
 
+# Saved progress of interrupted playlist runs
+.runs/
+
 # macOS
 .DS_Store

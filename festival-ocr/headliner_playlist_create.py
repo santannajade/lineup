@@ -2,18 +2,41 @@ import os
 import spotipy
 import argparse
 import math
+import requests
+import shutil
+import subprocess
 import sys
 import time
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 from dotenv import load_dotenv
 from spotipy.cache_handler import CacheFileHandler
-from spotipy.oauth2 import SpotifyPKCE
+from spotipy.oauth2 import SpotifyOauthError, SpotifyPKCE
+from urllib3.util.retry import Retry
+
+from run_state import (
+    RunState,
+    StateFileError,
+    read_rate_limit,
+    write_rate_limit,
+)
 
 
 # Folder this script lives in. .env and relative cache paths resolve from here,
 # not from the folder the script is run from.
 SCRIPT_DIR = Path(__file__).resolve().parent
+
+# Saved progress of unfinished runs, one file per artist file (see run_state.py).
+RUNS_DIR = SCRIPT_DIR / ".runs"
+# The wait Spotify asked for after a 429. It applies to every run, so it's kept
+# apart from the per-artist-file state.
+RATE_LIMIT_MARKER = RUNS_DIR / ".rate_limited_until"
+
+# Exit codes: 0 done, 1 error, 75 rate limited (try again later), 130 Ctrl-C.
+EXIT_ERROR = 1
+EXIT_RATE_LIMITED = 75
+EXIT_CANCELLED = 130
 
 # Defaults for every setting. .env.example mirrors these values.
 DEFAULT_CLIENT_ID = "SPOTIFY_CLIENT_ID"  # placeholder; must be replaced in .env
@@ -21,6 +44,7 @@ DEFAULT_REDIRECT_URI = "http://127.0.0.1:8888"
 DEFAULT_CACHE_PATH = ".cache"
 DEFAULT_TRACK_LIMIT_PER_ARTIST = 3
 DEFAULT_REQUEST_INTERVAL_SECONDS = 30
+DEFAULT_KEEP_AWAKE = "1"
 
 
 @dataclass(frozen=True)
@@ -30,6 +54,7 @@ class Config:
     cache_path: Path
     track_limit_per_artist: int
     request_interval_seconds: float
+    keep_awake: bool
 
 
 def client_id_is_set(client_id):
@@ -52,7 +77,7 @@ def load_config(require_client_id=True):
             f"Add your Spotify app's client ID to {SCRIPT_DIR / '.env'}\n"
             "(create an app at https://developer.spotify.com/dashboard)."
         )
-        sys.exit(1)
+        sys.exit(EXIT_ERROR)
 
     redirect_uri = os.getenv("SPOTIFY_REDIRECT_URI", DEFAULT_REDIRECT_URI).strip()
 
@@ -74,7 +99,7 @@ def load_config(require_client_id=True):
             f"Error: TRACK_LIMIT_PER_ARTIST must be a positive whole number, "
             f"got '{raw_limit}'."
         )
-        sys.exit(1)
+        sys.exit(EXIT_ERROR)
 
     raw_interval = os.getenv(
         "SPOTIFY_REQUEST_INTERVAL_SECONDS", str(DEFAULT_REQUEST_INTERVAL_SECONDS)
@@ -88,7 +113,12 @@ def load_config(require_client_id=True):
             "Error: SPOTIFY_REQUEST_INTERVAL_SECONDS must be a number of seconds, "
             f"0 or more, got '{raw_interval}'."
         )
-        sys.exit(1)
+        sys.exit(EXIT_ERROR)
+
+    raw_keep_awake = os.getenv("KEEP_AWAKE", DEFAULT_KEEP_AWAKE).strip()
+    if raw_keep_awake not in ("0", "1"):
+        print(f"Error: KEEP_AWAKE must be 1 (on) or 0 (off), got '{raw_keep_awake}'.")
+        sys.exit(EXIT_ERROR)
 
     return Config(
         client_id=client_id,
@@ -96,6 +126,7 @@ def load_config(require_client_id=True):
         cache_path=cache_path,
         track_limit_per_artist=track_limit_per_artist,
         request_interval_seconds=request_interval_seconds,
+        keep_awake=raw_keep_awake == "1",
     )
 
 
@@ -127,6 +158,18 @@ def parse_arguments():
         )
     )
 
+    answer = parser.add_mutually_exclusive_group()
+    answer.add_argument(
+        "--resume",
+        action="store_true",
+        help="If this artist file has an interrupted run, resume it without asking."
+    )
+    answer.add_argument(
+        "--discard",
+        action="store_true",
+        help="If this artist file has an interrupted run, discard it without asking."
+    )
+
     return parser.parse_args()
 
 
@@ -141,10 +184,33 @@ class PacedSpotify(spotipy.Spotify):
     """
 
     def __init__(self, *args, interval=0, **kwargs):
+        # Server errors are still retried, but 429 (rate limited) and 503 are
+        # not: those can carry a Retry-After of minutes or hours, and this
+        # script logs the wait and exits instead of sleeping on it.
+        kwargs.setdefault("status_forcelist", (500, 502, 504))
         super().__init__(*args, **kwargs)
         self.interval = interval
         self.request_count = 0
         self._last_request_end = None
+
+    def _build_session(self):
+        super()._build_session()
+        # urllib3 also retries 429 and 503 whenever they carry a Retry-After
+        # header, sleeping for the full wait, even when they aren't in
+        # status_forcelist. Turn that off so a 429 reaches this script.
+        retry = Retry(
+            total=self.retries,
+            connect=None,
+            read=False,
+            allowed_methods=frozenset(["GET", "POST", "PUT", "DELETE"]),
+            status=self.status_retries,
+            backoff_factor=self.backoff_factor,
+            status_forcelist=self.status_forcelist,
+            respect_retry_after_header=False,
+        )
+        adapter = requests.adapters.HTTPAdapter(max_retries=retry)
+        self._session.mount("http://", adapter)
+        self._session.mount("https://", adapter)
 
     def _internal_call(self, method, url, payload, params):
         if self._last_request_end is not None:
@@ -183,6 +249,8 @@ def wait_with_countdown(seconds):
 
 
 def initialize_spotify(config):
+    """Sign in and return (client, Spotify user ID)."""
+
     SCOPE = "user-library-read playlist-modify-private playlist-read-private"
 
     # Initialize OAuth / PKCE authentication.
@@ -206,7 +274,25 @@ def initialize_spotify(config):
     print(f"Successfully authenticated as: {user['display_name']}")
     print(f"Spotify user ID: {user['id']}")
 
-    return sp
+    return sp, user["id"]
+
+
+def start_keep_awake():
+    """
+    Keep the Mac from idle-sleeping while this process runs, using macOS's
+    built-in caffeinate. `-w <pid>` makes caffeinate exit on its own when this
+    process exits, even after a crash. Returns False if caffeinate isn't there.
+    """
+
+    caffeinate = shutil.which("caffeinate")
+    if caffeinate is None:
+        return False
+    subprocess.Popen(
+        [caffeinate, "-i", "-w", str(os.getpid())],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return True
 
 
 # Market (country) used for search and release availability.
@@ -236,17 +322,19 @@ def paced_duration(request_count, interval):
     return max(0, request_count - 1) * interval
 
 
-def request_estimate(artist_count, track_limit):
+def request_estimate(artist_count, track_limit, playlist_known=False):
     """
     Rough (low, high) number of Spotify requests for a run, assuming every
     artist is found. Artists not found on Spotify cost only the search.
+    `playlist_known` (a resumed run) leaves out finding the playlist.
     """
 
     batches = max(1, math.ceil(artist_count * track_limit / ADD_BATCH_SIZE))
+    playlist_low, playlist_high = (0, 0) if playlist_known else (1, 2)
     # low: playlist already exists, one single covers each artist's limit
-    low = 1 + 1 + artist_count * (1 + 1 + 1) + batches
+    low = 1 + playlist_low + artist_count * (1 + 1 + 1) + batches
     # high: profile, playlist page, create; search, singles list, a lookup per track
-    high = 1 + 1 + 1 + artist_count * (1 + 1 + track_limit) + batches
+    high = 1 + playlist_high + artist_count * (1 + 1 + track_limit) + batches
     return low, high
 
 
@@ -259,31 +347,64 @@ def describe_time(request_count_low, request_count_high, interval):
     )
 
 
-def exit_public_playlist(playlist):
+def format_time(moment):
+    """A datetime as HH:MM, with the date too when it isn't today."""
+    if moment.date() == datetime.now().date():
+        return moment.strftime("%H:%M")
+    return moment.strftime("%Y-%m-%d %H:%M")
+
+
+def display_path(path):
+    """A path relative to the current folder when it's inside it."""
+    try:
+        return str(Path(path).resolve().relative_to(Path.cwd()))
+    except ValueError:
+        return str(path)
+
+
+# What the run is doing right now, for the rate-limit and error messages.
+current_step = "starting"
+
+
+def set_step(text):
+    global current_step
+    current_step = text
+
+
+def exit_playlist_refused(playlist, problem):
     """
-    Stop before any artist lookups: this script's login can only change
-    private playlists (scope playlist-modify-private), so Spotify would refuse
-    to add tracks to a public one at the very end of the run.
+    Stop before any artist lookups. This script's login can only change
+    private playlists that you own (scope playlist-modify-private), so Spotify
+    would refuse to add tracks at the very end of the run.
     """
 
+    if problem == "public":
+        detail = (
+            "is public. This script can only add tracks to private playlists,\n"
+            "so Spotify would refuse the changes. Either:\n"
+            "  - make the playlist private in Spotify (open it, then ... > Make private), or\n"
+        )
+    else:
+        owner = playlist["owner"].get("display_name") or playlist["owner"]["id"]
+        detail = (
+            f"belongs to {owner}, not you (you follow it).\n"
+            "Spotify only lets you add tracks to your own playlists. Instead:\n"
+        )
     print(
-        f'\nError: the playlist "{playlist["name"]}" is public.\n'
-        "This script can only add tracks to private playlists, so Spotify would\n"
-        "refuse the changes. Either:\n"
-        "  - make the playlist private in Spotify (open it, then ... > Make private), or\n"
+        f'\nError: the playlist "{playlist["name"]}" {detail}'
         "  - run again with a different --playlist name to create a new private one.\n"
         f"Playlist: {playlist['external_urls']['spotify']}\n"
         "Nothing was changed, and no artists were looked up."
     )
-    sys.exit(1)
+    sys.exit(EXIT_ERROR)
 
 
-def get_or_create_playlist(sp, playlist_name, description=""):
+def get_or_create_playlist(sp, user_id, playlist_name, description=""):
     """
-    Find an existing playlist by exact name.
-    Create it if no matching playlist exists.
+    Find an existing playlist by name (case-insensitive) and check it's
+    private and yours. Create a private one if there's no match.
 
-    Returns the playlist object.
+    Returns (playlist object, whether it was created).
     """
 
     print(f"Looking for playlist: {playlist_name}")
@@ -295,9 +416,11 @@ def get_or_create_playlist(sp, playlist_name, description=""):
         for playlist in playlists["items"]:
             if playlist["name"].strip().casefold() == playlist_name.strip().casefold():
                 print(f"Found existing playlist: {playlist['name']}")
+                if playlist["owner"]["id"] != user_id:
+                    exit_playlist_refused(playlist, "not_owned")
                 if playlist.get("public") is True:
-                    exit_public_playlist(playlist)
-                return playlist
+                    exit_playlist_refused(playlist, "public")
+                return playlist, False
 
         # Fetch the next page, if one exists.
         if playlists["next"]:
@@ -317,60 +440,97 @@ def get_or_create_playlist(sp, playlist_name, description=""):
 
     print(f"Created playlist: {playlist_name}")
 
-    return playlist
+    return playlist, True
 
 
-def find_artist(sp, artist_name):
+def playlist_step(sp, state, user_id):
+    """Find or create the playlist once per run; a resumed run reuses the log."""
+
+    entry = state.get("playlist")
+    if entry is None:
+        set_step("finding the playlist")
+        playlist, created = get_or_create_playlist(
+            sp, user_id, state.inputs["playlist_name"], state.inputs["description"]
+        )
+        entry = state.record(
+            "playlist", "playlist",
+            id=playlist["id"],
+            name=playlist["name"],
+            url=playlist["external_urls"]["spotify"],
+            created=created,
+        )
+    else:
+        print(f"Playlist (from the saved run): {entry['name']}")
+    return entry
+
+
+def search_artist(sp, state, index, artist_name):
+    """Search Spotify for an artist; returns the candidates as {id, name}."""
+
+    key = f"search:{index}"
+    entry = state.get(key)
+    if entry is None:
+        set_step(f"searching for {artist_name}")
+        print("  Searching Spotify...")
+        results = sp.search(
+            q=f"artist:{artist_name}",
+            type="artist",
+            limit=10,
+            market=MARKET
+        )
+        candidates = [
+            {"id": c["id"], "name": c["name"]} for c in results["artists"]["items"]
+        ]
+        entry = state.record("search", key, artist=artist_name, candidates=candidates)
+    return entry["candidates"]
+
+
+def choose_artist(state, index, artist_name, candidates):
     """
-    Search Spotify for an artist by name.
-
     An exact (case-insensitive) match is accepted automatically. Otherwise the
-    top candidates are listed and the operator picks one or skips.
+    top candidates are listed and the operator picks one or skips; that answer
+    is logged, so a resumed run doesn't ask again.
 
-    Returns the Spotify artist object, or None if skipped / not found.
+    Returns (artist {id, name} or None, how): how is exact, picked, skipped
+    or not_found.
     """
-
-    print("  Searching Spotify...")
-
-    results = sp.search(
-        q=f"artist:{artist_name}",
-        type="artist",
-        limit=10,
-        market=MARKET
-    )
-
-    candidates = results["artists"]["items"]
 
     if not candidates:
         print("  No Spotify results found. Skipping.")
-        return None
+        return None, "not_found"
 
-    # Prefer an exact case-insensitive match
     for candidate in candidates:
         if candidate["name"].strip().casefold() == artist_name.strip().casefold():
             print(f"  Matched: {candidate['name']}")
-            return candidate
+            return candidate, "exact"
 
-    # Ask for confirmation when OCR/search results are ambiguous
-    shown = candidates[:5]
-    print(f"  No exact match for '{artist_name}'.")
-    print("  Possible matches:")
-    for index, candidate in enumerate(shown, start=1):
-        print(f"    {index}. {candidate['name']}")
-    print("    0. Skip artist")
+    key = f"pick:{index}"
+    entry = state.get(key)
+    if entry is None:
+        shown = candidates[:5]
+        print(f"  No exact match for '{artist_name}'.")
+        print("  Possible matches:")
+        for number, candidate in enumerate(shown, start=1):
+            print(f"    {number}. {candidate['name']}")
+        print("    0. Skip artist")
 
-    try:
-        selection = int(input("  Select artist: "))
-    except (ValueError, EOFError):
-        selection = 0
+        set_step(f"waiting for your choice for {artist_name}")
+        try:
+            selection = int(input("  Select artist: "))
+        except (ValueError, EOFError):
+            selection = 0
 
-    if not 1 <= selection <= len(shown):
+        choice = shown[selection - 1] if 1 <= selection <= len(shown) else None
+        entry = state.record("pick", key, artist=artist_name, choice=choice)
+    elif entry["choice"]:
+        print(f"  (your earlier choice: {entry['choice']['name']})")
+
+    if entry["choice"] is None:
         print("  Skipping artist.")
-        return None
+        return None, "skipped"
 
-    selected = shown[selection - 1]
-    print(f"  Matched: {selected['name']}")
-    return selected
+    print(f"  Matched: {entry['choice']['name']}")
+    return entry["choice"], "picked"
 
 
 def release_date_key(album):
@@ -379,68 +539,313 @@ def release_date_key(album):
     return tuple((parts + [1, 1])[:3])
 
 
-def latest_single_tracks(sp, artist, track_limit):
+def latest_single_tracks(sp, state, index, artist, track_limit):
     """
     Collect up to `track_limit` track URIs from an artist's newest singles.
 
     Goes through singles newest first and stops as soon as enough tracks are
     collected, so only the Spotify requests actually needed are made. Only
-    tracks credited to this artist are included.
+    tracks credited to this artist are included. Every page of singles and
+    every single's tracks is logged, so a resumed run picks up mid-artist.
     """
 
     artist_id = artist["id"]
     track_uris = []
+    page_number = 0
+    next_url = None
 
-    page = sp.artist_albums(
-        artist_id,
-        include_groups="single",
-        country=MARKET,
-        limit=SINGLES_PAGE_SIZE
-    )
+    while len(track_uris) < track_limit:
+        key = f"singles:{index}:{page_number}"
+        page = state.get(key)
+        if page is None:
+            set_step(f"listing singles for {artist['name']}")
+            if page_number == 0:
+                result = sp.artist_albums(
+                    artist_id,
+                    include_groups="single",
+                    country=MARKET,
+                    limit=SINGLES_PAGE_SIZE
+                )
+            else:
+                result = sp.next({"next": next_url})
+            page = state.record(
+                "singles", key,
+                artist=artist["name"],
+                page=page_number,
+                singles=[
+                    {"id": s["id"], "name": s["name"], "release_date": s["release_date"]}
+                    for s in result["items"]
+                ],
+                next=result["next"],
+            )
 
-    while page and len(track_uris) < track_limit:
-        for single in sorted(page["items"], key=release_date_key, reverse=True):
+        for single in sorted(page["singles"], key=release_date_key, reverse=True):
             if len(track_uris) >= track_limit:
                 break
 
-            tracks = sp.album_tracks(single["id"], limit=50, market=MARKET)
+            tracks_key = f"tracks:{index}:{single['id']}"
+            tracks = state.get(tracks_key)
+            if tracks is None:
+                set_step(f"looking up the single \"{single['name']}\" by {artist['name']}")
+                result = sp.album_tracks(single["id"], limit=50, market=MARKET)
+                credited = [
+                    {"uri": t["uri"], "name": t["name"]}
+                    for t in result["items"]
+                    if artist_id in {a["id"] for a in t["artists"]}
+                ]
+                tracks = state.record(
+                    "single_tracks", tracks_key,
+                    artist=artist["name"], album_id=single["id"], tracks=credited,
+                )
 
-            for track in tracks["items"]:
-                credited_artist_ids = {a["id"] for a in track["artists"]}
-                if artist_id not in credited_artist_ids:
-                    continue
+            for track in tracks["tracks"]:
                 if track["uri"] in track_uris:
                     continue
-
                 track_uris.append(track["uri"])
                 print(f"    + {track['name']} ({single['release_date']})")
-
                 if len(track_uris) >= track_limit:
                     break
 
-        if len(track_uris) < track_limit and page["next"]:
-            page = sp.next(page)
-        else:
+        if len(track_uris) >= track_limit or not page["next"]:
             break
+        next_url = page["next"]
+        page_number += 1
 
     return track_uris
 
 
-def add_tracks_to_playlist(sp, playlist_id, track_uris):
-    """Add tracks to a playlist in batches of up to ADD_BATCH_SIZE."""
+def is_rate_limit(error):
+    # A real 429 response keeps its headers. spotipy also reports running out
+    # of retries on server errors as a 429, but without headers; that isn't a
+    # rate limit.
+    return (
+        isinstance(error, spotipy.SpotifyException)
+        and error.http_status == 429
+        and bool(error.headers)
+    )
 
-    for i in range(0, len(track_uris), ADD_BATCH_SIZE):
-        batch = track_uris[i:i + ADD_BATCH_SIZE]
 
+def process_artist(sp, state, index, artist_name, track_limit):
+    """
+    Look up one artist and collect its tracks, then log the artist as done.
+    A per-artist Spotify error skips the artist (logged, so a resume doesn't
+    retry it). Rate limits and other errors stop the run.
+    """
+
+    try:
+        candidates = search_artist(sp, state, index, artist_name)
+        artist, how = choose_artist(state, index, artist_name, candidates)
+        if artist is None:
+            return state.record(
+                "artist_done", f"done:{index}", artist=artist_name, result=how, tracks=[]
+            )
+        uris = latest_single_tracks(sp, state, index, artist, track_limit)
+    except spotipy.SpotifyException as e:
+        if is_rate_limit(e):
+            raise
+        print(f"  Spotify error: {e}")
+        return state.record(
+            "artist_done", f"done:{index}",
+            artist=artist_name, result="error", error=str(e), tracks=[],
+        )
+
+    if not uris:
+        print("  No singles found.")
+    return state.record(
+        "artist_done", f"done:{index}",
+        artist=artist_name, result=how, match=artist, tracks=uris,
+    )
+
+
+def add_tracks_to_playlist(sp, state, playlist_id, track_uris):
+    """
+    Add tracks to a playlist in batches of up to ADD_BATCH_SIZE. Each batch is
+    logged once Spotify accepts it, so a resumed run skips it.
+    """
+
+    for batch_number, start in enumerate(range(0, len(track_uris), ADD_BATCH_SIZE)):
+        key = f"add:{batch_number}"
+        if state.get(key) is not None:
+            continue
+        batch = track_uris[start:start + ADD_BATCH_SIZE]
+
+        set_step("adding tracks to the playlist")
         # Spotify's newer API uses /items rather than /tracks.
         # (Replacing this private call is plan step 5.)
         sp._post(
             f"playlists/{playlist_id}/items",
             payload={"uris": batch}
         )
+        state.record("add", key, batch=batch_number, count=len(batch))
 
 
-def print_dry_run(args, config, artists):
+def describe_result(entry):
+    result = entry["result"]
+    if result in ("exact", "picked"):
+        count = len(entry["tracks"])
+        return f"{entry['match']['name']}, {count} track{'s' if count != 1 else ''}"
+    return {
+        "not_found": "not found on Spotify",
+        "skipped": "skipped by you",
+        "error": "Spotify error",
+    }.get(result, result)
+
+
+def run_progress(state):
+    """A saved run's progress: (artists done, artists skipped, next artist)."""
+
+    lineup = state.inputs["lineup"]
+    done = [state.get(f"done:{i}") for i in range(len(lineup))]
+    finished = [entry for entry in done if entry is not None]
+    skipped = [entry for entry in finished if entry["result"] not in ("exact", "picked")]
+    next_name = next((lineup[i] for i, entry in enumerate(done) if entry is None), None)
+    return len(finished), len(skipped), next_name
+
+
+def describe_saved_run(state, interval, artist_file):
+    """Lines describing an interrupted run, for the resume prompt and dry runs."""
+
+    lineup = state.inputs["lineup"]
+    done, skipped, next_name = run_progress(state)
+    saved_at = datetime.fromisoformat(state.last_saved())
+    ago = format_duration((datetime.now() - saved_at).total_seconds())
+
+    lines = [
+        f"Found an interrupted run from {state.inputs['lineup_file']} "
+        f"(last saved {format_time(saved_at)}, {ago} ago):"
+    ]
+    if Path(state.inputs["lineup_file_resolved"]) != artist_file.resolve():
+        lines.append(f"  (you passed {artist_file}, a different file with the same name)")
+
+    where = f"stopped while looking up {next_name}" if next_name else "stopped while adding tracks"
+    skipped_note = f" ({skipped} skipped)" if skipped else ""
+    lines.append(f"{done} of {len(lineup)} artists done{skipped_note}, {where}.")
+
+    if state.operations and state.operations[-1]["op"] == "rate_limited":
+        lines.append("It stopped on a Spotify rate limit (429); that wait has passed.")
+
+    playlist_known = state.get("playlist") is not None
+    low, high = request_estimate(
+        len(lineup) - done, state.inputs["track_limit_per_artist"], playlist_known
+    )
+    if interval > 0:
+        lines.append(
+            f"  Remaining: about {low}-{high} requests, "
+            f"{describe_time(low, high, interval)} at 1 request every {interval:g}s."
+        )
+    else:
+        lines.append(f"  Remaining: about {low}-{high} requests.")
+    return lines
+
+
+def ask_resume(state, args, config):
+    """
+    Ask whether to resume an interrupted run. Returns True to resume, False to
+    discard it and start fresh. Only y or n is accepted (no default).
+    """
+
+    playlist_name = state.inputs["playlist_name"]
+    print()
+    for line in describe_saved_run(state, config.request_interval_seconds, args.artists):
+        print(line)
+    if state.get("playlist") is not None:
+        print(f'Resuming keeps appending songs to the existing playlist "{playlist_name}".')
+    else:
+        print(f'Resuming creates or appends to the playlist "{playlist_name}".')
+    if args.playlist.strip().casefold() != playlist_name.strip().casefold():
+        print(f'(You asked for "{args.playlist}": answer n to discard the saved run and start that.)')
+
+    if args.resume:
+        print("Resuming (--resume).")
+        return True
+    if args.discard:
+        print("Discarding the saved run (--discard).")
+        return False
+    if not sys.stdin.isatty():
+        print("No terminal to ask in, so resuming (it never repeats completed work).")
+        return True
+
+    while True:
+        try:
+            answer = input("Resume? (y/n) ").strip().casefold()
+        except EOFError:
+            print("\nNo answer. Nothing was changed.")
+            sys.exit(EXIT_ERROR)
+        if answer in ("y", "yes"):
+            return True
+        if answer in ("n", "no"):
+            return False
+        print("Please type y or n.")
+
+
+def check_rate_limit_wait(dry_run):
+    """
+    If Spotify asked this app to wait and that time hasn't passed, a real run
+    says so and exits without sending anything. Returns the wait's end time if
+    it's still ahead (for dry runs), else None.
+    """
+
+    not_before = read_rate_limit(RATE_LIMIT_MARKER)
+    if not_before is None:
+        return None
+    if not_before <= datetime.now():
+        RATE_LIMIT_MARKER.unlink(missing_ok=True)
+        return None
+    if dry_run:
+        return not_before
+
+    left = format_duration((not_before - datetime.now()).total_seconds())
+    print(
+        f"\nSpotify asked to wait until {format_time(not_before)} (another {left}).\n"
+        "Run again after that. Nothing was sent."
+    )
+    sys.exit(EXIT_RATE_LIMITED)
+
+
+def handle_rate_limit(state, error):
+    """Log the 429 and the wait Spotify asked for, then exit (no waiting here)."""
+
+    raw = error.headers.get("Retry-After")
+    try:
+        retry_after = int(float(raw))
+        if retry_after < 0:
+            retry_after = None
+    except (TypeError, ValueError):
+        retry_after = None
+
+    not_before = None
+    if retry_after is not None:
+        not_before = datetime.now() + timedelta(seconds=retry_after)
+    state.record(
+        "rate_limited",
+        request=current_step,
+        retry_after_seconds=retry_after,
+        not_before=not_before.isoformat(timespec="seconds") if not_before else None,
+        reason=error.reason,
+    )
+    if not_before:
+        write_rate_limit(RATE_LIMIT_MARKER, not_before)
+
+    saved = display_path(state.path)
+    print(f"\n\nSpotify rate limit reached (429) while {current_step}.")
+    if not_before:
+        print(f"Spotify asked to wait {format_duration(retry_after)} "
+              f"(until {format_time(not_before)}). Progress saved to {saved}.")
+        print(f"Run the same command again after {format_time(not_before)} to resume.")
+    else:
+        print(f"Progress saved to {saved}. Run the same command again later to resume.")
+    print("If this keeps happening, raise SPOTIFY_REQUEST_INTERVAL_SECONDS in .env.")
+    sys.exit(EXIT_RATE_LIMITED)
+
+
+def progress_note(state):
+    if state.exists():
+        return (f"Progress saved to {display_path(state.path)}. "
+                "Run the same command again to resume.")
+    return "Nothing had been done yet, so nothing was saved."
+
+
+def print_dry_run(args, config, artists, saved_state, rate_limit_until):
     """
     Describe every operation a real run would perform, with a request
     estimate. Sends nothing to Spotify (it doesn't even sign in), so search
@@ -466,6 +871,19 @@ def print_dry_run(args, config, artists):
     else:
         print(f"  Login:        no saved token; a browser sign-in will open "
               f"(token saved to {config.cache_path})")
+    print(f"  Keep awake:   {'on' if config.keep_awake else 'off'} (KEEP_AWAKE)")
+
+    if rate_limit_until:
+        left = format_duration((rate_limit_until - datetime.now()).total_seconds())
+        print(f"\nRate limit: Spotify asked to wait until {format_time(rate_limit_until)} "
+              f"(another {left}). A real run would exit until then.")
+
+    if saved_state is not None:
+        print("\nInterrupted run:")
+        for line in describe_saved_run(saved_state, config.request_interval_seconds, args.artists):
+            print(f"  {line}")
+        print(f'  A real run would ask to resume it (playlist '
+              f'"{saved_state.inputs["playlist_name"]}"), or discard it and do what follows.')
 
     max_tracks = len(artists) * limit
     batches = max(1, math.ceil(max_tracks / ADD_BATCH_SIZE))
@@ -488,7 +906,7 @@ def print_dry_run(args, config, artists):
     ]
     column = max(len(text) for text, _ in operations) + 3
 
-    print("\nOperations:")
+    print("\nOperations (for a fresh run):")
     for text, cost in operations:
         print(f"  {text:<{column}}{cost}".rstrip())
 
@@ -526,100 +944,85 @@ def print_dry_run(args, config, artists):
     print("\nNo requests were sent. Run again without --dry-run to do this for real.")
 
 
-def main():
-    args = parse_arguments()
-    config = load_config(require_client_id=not args.dry_run)
+def load_saved_state(path):
+    if not path.exists():
+        return None
+    try:
+        return RunState.load(path)
+    except StateFileError as e:
+        print(f"Error: {e}.\nDelete {display_path(path)} to start over, then run again.")
+        sys.exit(EXIT_ERROR)
 
-    # Validate artist file
-    if not args.artists.exists() or not args.artists.is_file():
-        print(f"Error: Artist file not found: {args.artists}")
-        sys.exit(1)
 
-    # Read artist names (one per line)
-    artists = [
-        line.strip()
-        for line in args.artists.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
+def run(state, config):
+    """A real run: everything that sends requests or changes the state file."""
 
-    if not artists:
-        print("Error: No artist names found in file.")
-        sys.exit(1)
+    lineup = state.inputs["lineup"]
+    track_limit = state.inputs["track_limit_per_artist"]
 
-    print(f"\nLoaded {len(artists)} artists from {args.artists}")
-    print(f"Tracks per artist: up to {config.track_limit_per_artist}")
-
-    if args.dry_run:
-        print_dry_run(args, config, artists)
-        return
-
-    low, high = request_estimate(len(artists), config.track_limit_per_artist)
+    done, _, _ = run_progress(state)
+    low, high = request_estimate(
+        len(lineup) - done, track_limit, state.get("playlist") is not None
+    )
     if config.request_interval_seconds > 0:
         print(f"Pacing: 1 Spotify request every {config.request_interval_seconds:g}s, "
               f"so this takes {describe_time(low, high, config.request_interval_seconds)}.")
-        print("Press Ctrl-C to cancel; nothing is added to the playlist until the end.")
+    print(f"Progress is saved to {display_path(state.path)} after every step. "
+          "Press Ctrl-C to stop; run the same command again to resume.")
+    print("Nothing is added to the playlist until the end.")
 
-    # Initialize Spotify
-    sp = initialize_spotify(config)
-
-    # Find or create playlist
-    playlist = get_or_create_playlist(
-        sp,
-        args.playlist,
-        description=f"Generated from {args.artists.name}"
-    )
-    playlist_url = playlist["external_urls"]["spotify"]
-    print(f"Playlist URL: {playlist_url}")
-
-    matched = []
-    skipped = []
-    track_uris = []
+    if config.keep_awake:
+        if start_keep_awake():
+            print("Keeping the Mac awake while this runs (KEEP_AWAKE=1). "
+                  "Closing the lid on battery still sleeps it.")
+        else:
+            print("KEEP_AWAKE=1, but caffeinate isn't available; the Mac may sleep.")
 
     try:
-        for position, artist_name in enumerate(artists, start=1):
-            print(f"\n[{position}/{len(artists)}] {artist_name}")
-            try:
-                artist = find_artist(sp, artist_name)
-                if artist is None:
-                    skipped.append(artist_name)
-                    continue
+        set_step("signing in")
+        sp, user_id = initialize_spotify(config)
 
-                uris = latest_single_tracks(
-                    sp, artist, config.track_limit_per_artist
-                )
-            except spotipy.SpotifyException as e:
-                print(f"  Spotify error: {e}")
-                skipped.append(artist_name)
-                continue
+        playlist = playlist_step(sp, state, user_id)
+        print(f"Playlist URL: {playlist['url']}")
 
-            if not uris:
-                print("  No singles found.")
-            matched.append(artist["name"])
-            track_uris.extend(uri for uri in uris if uri not in track_uris)
+        results = []
+        for index, artist_name in enumerate(lineup):
+            print(f"\n[{index + 1}/{len(lineup)}] {artist_name}")
+            entry = state.get(f"done:{index}")
+            if entry is not None:
+                print(f"  (done in the saved run: {describe_result(entry)})")
+            else:
+                entry = process_artist(sp, state, index, artist_name, track_limit)
+            results.append(entry)
+
+        track_uris = []
+        for entry in results:
+            track_uris.extend(uri for uri in entry["tracks"] if uri not in track_uris)
+
+        if track_uris:
+            print(f"\nAdding {len(track_uris)} tracks to the playlist...")
+            add_tracks_to_playlist(sp, state, playlist["id"], track_uris)
 
     except KeyboardInterrupt:
-        print("\nCancelled. Nothing was added to the playlist.")
-        sys.exit(1)
+        print(f"\n\nCancelled. {progress_note(state)}")
+        sys.exit(EXIT_CANCELLED)
+    except spotipy.SpotifyException as e:
+        if is_rate_limit(e):
+            handle_rate_limit(state, e)
+        print(f"\n\nSpotify error while {current_step}: {e}\n{progress_note(state)}")
+        sys.exit(EXIT_ERROR)
+    except (requests.exceptions.RequestException, SpotifyOauthError) as e:
+        print(f"\n\nError while {current_step}: {e}\n{progress_note(state)}")
+        sys.exit(EXIT_ERROR)
+    except Exception:
+        print(f"\n\nUnexpected error while {current_step}. {progress_note(state)}\n")
+        raise
 
-    # Add everything in as few requests as possible.
-    if track_uris:
-        print(f"\nAdding {len(track_uris)} tracks to the playlist...")
-        try:
-            add_tracks_to_playlist(sp, playlist["id"], track_uris)
-        except spotipy.SpotifyException as e:
-            if e.http_status != 403:
-                raise
-            # Spotify refuses changes to playlists that are public (this
-            # script's login only covers private ones) or owned by someone else.
-            print(
-                f'\nError: Spotify refused to add tracks to "{playlist["name"]}" '
-                "(403 Forbidden).\n"
-                "This happens when the playlist is public, or isn't yours. Make it\n"
-                "private in Spotify, or run again with a different --playlist name.\n"
-                f"Playlist: {playlist_url}\n"
-                f"Spotify said: {e.msg}"
-            )
-            sys.exit(1)
+    # Finished: the state file has done its job.
+    state.delete()
+
+    matched = [e for e in results if e["result"] in ("exact", "picked")]
+    skipped = [e for e in results if e["result"] not in ("exact", "picked")]
 
     print("\n" + "=" * 60)
     print("PLAYLIST POPULATION COMPLETE")
@@ -631,10 +1034,67 @@ def main():
 
     if skipped:
         print("\nSkipped artists:")
-        for artist_name in skipped:
-            print(f"  - {artist_name}")
+        for entry in skipped:
+            print(f"  - {entry['artist']} ({describe_result(entry)})")
 
-    print(f"\nPlaylist URL: {playlist_url}")
+    print(f"\nPlaylist URL: {playlist['url']}")
+
+
+def main():
+    args = parse_arguments()
+    config = load_config(require_client_id=not args.dry_run)
+
+    # Validate artist file
+    if not args.artists.exists() or not args.artists.is_file():
+        print(f"Error: Artist file not found: {args.artists}")
+        sys.exit(EXIT_ERROR)
+
+    # Read artist names (one per line)
+    artists = [
+        line.strip()
+        for line in args.artists.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+    if not artists:
+        print("Error: No artist names found in file.")
+        sys.exit(EXIT_ERROR)
+
+    print(f"\nLoaded {len(artists)} artists from {args.artists}")
+    print(f"Tracks per artist: up to {config.track_limit_per_artist}")
+
+    # Before anything else: a rate-limit wait applies to every run.
+    rate_limit_until = check_rate_limit_wait(args.dry_run)
+
+    state_path = RUNS_DIR / f"{args.artists.stem}.json"
+    saved = load_saved_state(state_path)
+
+    if args.dry_run:
+        print_dry_run(args, config, artists, saved, rate_limit_until)
+        return
+
+    state = None
+    if saved is not None:
+        if ask_resume(saved, args, config):
+            state = saved
+            print(f'\nResuming the run for "{state.inputs["playlist_name"]}".')
+        else:
+            saved.delete()
+            print(f"Discarded {display_path(state_path)}. Starting fresh.")
+
+    if state is None:
+        # A resumed run always uses the inputs saved when it started (Decision D).
+        state = RunState(state_path, {
+            "lineup_file": str(args.artists),
+            "lineup_file_resolved": str(args.artists.resolve()),
+            "lineup": artists,
+            "playlist_name": args.playlist,
+            "description": f"Generated from {args.artists.name}",
+            "track_limit_per_artist": config.track_limit_per_artist,
+            "market": MARKET,
+        })
+
+    run(state, config)
 
 
 if __name__ == "__main__":
@@ -642,4 +1102,4 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         print("\nCancelled.")
-        sys.exit(130)
+        sys.exit(EXIT_CANCELLED)
