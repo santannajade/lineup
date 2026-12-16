@@ -1,5 +1,7 @@
 # scripts
 
-## festival-ocr
+Small personal scripts, one folder each. Each folder has its own setup and README.
 
-wip
+| Folder | What it does |
+|---|---|
+| [festival-ocr](festival-ocr/README.md) | Turn a festival poster into a Spotify playlist of the lineup's newest singles. |
