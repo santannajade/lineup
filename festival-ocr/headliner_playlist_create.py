@@ -317,6 +317,14 @@ def format_duration(seconds):
     return f"{secs}s"
 
 
+def describe_elapsed(state):
+    """E.g. '2h 14m' or '2h 14m over 3 sessions' (the first run plus resumes)."""
+    text = format_duration(state.elapsed())
+    if state.sessions > 1:
+        text += f" over {state.sessions} sessions"
+    return text
+
+
 def paced_duration(request_count, interval):
     """Time for `request_count` requests sent `interval` seconds apart."""
     return max(0, request_count - 1) * interval
@@ -720,6 +728,7 @@ def describe_saved_run(state, interval, artist_file):
     where = f"stopped while looking up {next_name}" if next_name else "stopped while adding tracks"
     skipped_note = f" ({skipped} skipped)" if skipped else ""
     lines.append(f"{done} of {len(lineup)} artists done{skipped_note}, {where}.")
+    lines.append(f"  Ran for {describe_elapsed(state)} so far.")
 
     if state.operations and state.operations[-1]["op"] == "rate_limited":
         lines.append("It stopped on a Spotify rate limit (429); that wait has passed.")
@@ -834,14 +843,18 @@ def handle_rate_limit(state, error):
         print(f"Run the same command again after {format_time(not_before)} to resume.")
     else:
         print(f"Progress saved to {saved}. Run the same command again later to resume.")
+    print(f"Time so far: {describe_elapsed(state)}.")
     print("If this keeps happening, raise SPOTIFY_REQUEST_INTERVAL_SECONDS in .env.")
     sys.exit(EXIT_RATE_LIMITED)
 
 
 def progress_note(state):
     if state.exists():
+        # Save again so the timer includes the time since the last logged step.
+        state.save()
         return (f"Progress saved to {display_path(state.path)}. "
-                "Run the same command again to resume.")
+                "Run the same command again to resume.\n"
+                f"Time so far: {describe_elapsed(state)}.")
     return "Nothing had been done yet, so nothing was saved."
 
 
@@ -958,6 +971,7 @@ def load_saved_state(path):
 def run(state, config):
     """A real run: everything that sends requests or changes the state file."""
 
+    state.start_timer()
     lineup = state.inputs["lineup"]
     track_limit = state.inputs["track_limit_per_artist"]
 
@@ -988,7 +1002,8 @@ def run(state, config):
 
         results = []
         for index, artist_name in enumerate(lineup):
-            print(f"\n[{index + 1}/{len(lineup)}] {artist_name}")
+            print(f"\n[{index + 1}/{len(lineup)}] {artist_name} "
+                  f"({format_duration(state.elapsed())} elapsed)")
             entry = state.get(f"done:{index}")
             if entry is not None:
                 print(f"  (done in the saved run: {describe_result(entry)})")
@@ -1032,6 +1047,10 @@ def run(state, config):
     print(f"Artists skipped: {len(skipped)}")
     print(f"Tracks added: {len(track_uris)}")
     print(f"Spotify requests sent: {sp.request_count}")
+    print(f"Time running: {describe_elapsed(state)}")
+    if state.sessions > 1:
+        since = (datetime.now() - datetime.fromisoformat(state.started_at)).total_seconds()
+        print(f"Time since the first start: {format_duration(since)} (including time stopped)")
 
     if skipped:
         print("\nSkipped artists:")

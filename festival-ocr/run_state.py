@@ -10,11 +10,16 @@ nothing is written for operations that haven't happened yet.
 Resuming replays the log. Every operation has a `key` (e.g. "search:3"); when
 the run reaches an operation whose key is already logged, it reuses the logged
 result instead of sending the request or asking again.
+
+It also keeps a run timer: `elapsed_seconds` is the time the script spent
+running, summed over every session (the first run plus each resume). Time
+spent stopped between an interruption and a resume isn't counted.
 """
 
 import json
 import os
 import tempfile
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -53,11 +58,17 @@ def write_json_atomically(path, data):
 
 
 class RunState:
-    def __init__(self, path, inputs, started_at=None, operations=None):
+    def __init__(self, path, inputs, started_at=None, operations=None,
+                 elapsed_seconds=0.0, sessions=0):
         self.path = Path(path)
         self.inputs = inputs
         self.started_at = started_at or now_iso()
         self.operations = operations if operations is not None else []
+        # Timer: time from earlier sessions, plus the current session's start
+        # (a monotonic clock, so a system clock change can't skew it).
+        self.elapsed_before = float(elapsed_seconds)
+        self.sessions = sessions
+        self._session_start = None
         self._by_key = {
             entry["key"]: entry for entry in self.operations if "key" in entry
         }
@@ -78,7 +89,21 @@ class RunState:
             raise StateFileError(
                 f"{path} isn't a run state file this version of the script understands"
             )
-        return cls(path, data["inputs"], data.get("started_at"), data["operations"])
+        return cls(
+            path, data["inputs"], data.get("started_at"), data["operations"],
+            data.get("elapsed_seconds", 0.0), data.get("sessions", 0),
+        )
+
+    def start_timer(self):
+        """Start timing this session (a fresh run or a resume)."""
+        self._session_start = time.monotonic()
+        self.sessions += 1
+
+    def elapsed(self):
+        """Seconds spent running so far, over every session."""
+        if self._session_start is None:
+            return self.elapsed_before
+        return self.elapsed_before + (time.monotonic() - self._session_start)
 
     def exists(self):
         return self.path.exists()
@@ -112,6 +137,8 @@ class RunState:
             "version": STATE_VERSION,
             "inputs": self.inputs,
             "started_at": self.started_at,
+            "elapsed_seconds": round(self.elapsed(), 1),
+            "sessions": self.sessions,
             "operations": self.operations,
         })
 
