@@ -151,7 +151,7 @@ class RunState:
 
 # A rate limit applies to the whole Spotify app, not to one run, so the wait
 # Spotify asked for is also kept in a small marker file that every run checks,
-# whichever artist file it's for.
+# whichever lineup file it's for.
 
 def read_rate_limit(marker):
     """The `not_before` time in the marker file, or None if there's none."""

@@ -300,7 +300,7 @@ def save_lineup(path, artists):
 def print_saved(path, count, noun="artist", note=""):
     plural = "" if count == 1 else "s"
     print(f"\nSaved {count} {noun}{plural}{note} to: {path}")
-    print(f'Next: make playlist NAME="..." ARTISTS={path}')
+    print(f'Next: make playlist NAME="..." LINEUP={path}')
 
 
 def parse_arguments():

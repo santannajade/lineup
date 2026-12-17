@@ -27,10 +27,10 @@ from run_state import (
 # not from the folder the script is run from.
 SCRIPT_DIR = Path(__file__).resolve().parent
 
-# Saved progress of unfinished runs, one file per artist file (see run_state.py).
+# Saved progress of unfinished runs, one file per lineup file (see run_state.py).
 RUNS_DIR = SCRIPT_DIR / ".runs"
 # The wait Spotify asked for after a 429. It applies to every run, so it's kept
-# apart from the per-artist-file state.
+# apart from the per-lineup-file state.
 RATE_LIMIT_MARKER = RUNS_DIR / ".rate_limited_until"
 
 # Exit codes: 0 done, 1 error, 75 rate limited (try again later), 130 Ctrl-C.
@@ -42,7 +42,7 @@ EXIT_CANCELLED = 130
 DEFAULT_CLIENT_ID = "SPOTIFY_CLIENT_ID"  # placeholder; must be replaced in .env
 DEFAULT_REDIRECT_URI = "http://127.0.0.1:8888"
 DEFAULT_CACHE_PATH = ".cache"
-DEFAULT_TRACK_LIMIT_PER_ARTIST = 3
+DEFAULT_TRACK_LIMIT = 3
 DEFAULT_REQUEST_INTERVAL_SECONDS = 30
 DEFAULT_KEEP_AWAKE = "1"
 
@@ -88,7 +88,7 @@ def load_config(require_client_id=True):
         cache_path = SCRIPT_DIR / cache_path
 
     raw_limit = os.getenv(
-        "TRACK_LIMIT_PER_ARTIST", str(DEFAULT_TRACK_LIMIT_PER_ARTIST)
+        "TRACK_LIMIT", str(DEFAULT_TRACK_LIMIT)
     )
     try:
         track_limit_per_artist = int(raw_limit)
@@ -96,7 +96,7 @@ def load_config(require_client_id=True):
         track_limit_per_artist = 0
     if track_limit_per_artist < 1:
         print(
-            f"Error: TRACK_LIMIT_PER_ARTIST must be a positive whole number, "
+            f"Error: TRACK_LIMIT must be a positive whole number, "
             f"got '{raw_limit}'."
         )
         sys.exit(EXIT_ERROR)
@@ -143,7 +143,7 @@ def parse_arguments():
     )
 
     parser.add_argument(
-        "--artists",
+        "--lineup",
         type=Path,
         required=True,
         help="Path to a newline-delimited text file containing artist names."
@@ -162,12 +162,12 @@ def parse_arguments():
     answer.add_argument(
         "--resume",
         action="store_true",
-        help="If this artist file has an interrupted run, resume it without asking."
+        help="If this lineup file has an interrupted run, resume it without asking."
     )
     answer.add_argument(
         "--discard",
         action="store_true",
-        help="If this artist file has an interrupted run, discard it without asking."
+        help="If this lineup file has an interrupted run, discard it without asking."
     )
 
     return parser.parse_args()
@@ -751,7 +751,7 @@ def ask_resume(state, args, config):
 
     playlist_name = state.inputs["playlist_name"]
     print()
-    for line in describe_saved_run(state, config.request_interval_seconds, args.artists):
+    for line in describe_saved_run(state, config.request_interval_seconds, args.lineup):
         print(line)
     if state.get("playlist") is not None:
         print(f'Resuming keeps appending songs to the existing playlist "{playlist_name}".')
@@ -880,7 +880,7 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
     else:
         print(f"  Login:                  no saved token; a browser sign-in will open "
               f"(token saved to {config.cache_path})")
-    print(f"  Track limit per artist: {limit} (TRACK_LIMIT_PER_ARTIST)")
+    print(f"  Track limit per artist: {limit} (TRACK_LIMIT)")
     print(f"  Keep awake:             {'on' if config.keep_awake else 'off'} (KEEP_AWAKE)")
 
     if rate_limit_until:
@@ -890,7 +890,7 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
 
     if saved_state is not None:
         print("\nInterrupted run:")
-        for line in describe_saved_run(saved_state, config.request_interval_seconds, args.artists):
+        for line in describe_saved_run(saved_state, config.request_interval_seconds, args.lineup):
             print(f"  {line}")
         print(f'  A real run would ask to resume it (playlist '
               f'"{saved_state.inputs["playlist_name"]}"), or discard it and do what follows.')
@@ -904,7 +904,7 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
         ("1. Sign in and fetch your Spotify profile", "1 request"),
         (f'2. Look for a playlist named "{args.playlist}"', "1 request per 50 playlists"),
         ("   If not found, create it (private), with the description", "1 request"),
-        (f'   "Generated from {args.artists.name}"', ""),
+        (f'   "Generated from {args.lineup.name}"', ""),
         (f"3. For each of the {len(artists)} artists below:", ""),
         (f'   a. Search "artist:<name>" (market {MARKET})', "1 request"),
         ("      exact match: used automatically", ""),
@@ -1060,15 +1060,15 @@ def main():
     args = parse_arguments()
     config = load_config(require_client_id=not args.dry_run)
 
-    # Validate artist file
-    if not args.artists.exists() or not args.artists.is_file():
-        print(f"Error: Artist file not found: {args.artists}")
+    # Validate lineup file
+    if not args.lineup.exists() or not args.lineup.is_file():
+        print(f"Error: Lineup file not found: {args.lineup}")
         sys.exit(EXIT_ERROR)
 
     # Read artist names (one per line)
     artists = [
         line.strip()
-        for line in args.artists.read_text(encoding="utf-8").splitlines()
+        for line in args.lineup.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
 
@@ -1076,13 +1076,13 @@ def main():
         print("Error: No artist names found in file.")
         sys.exit(EXIT_ERROR)
 
-    print(f"\nLoaded {len(artists)} artists from {args.artists}")
+    print(f"\nLoaded {len(artists)} artists from {args.lineup}")
     print(f"Tracks per artist: up to {config.track_limit_per_artist}")
 
     # Before anything else: a rate-limit wait applies to every run.
     rate_limit_until = check_rate_limit_wait(args.dry_run)
 
-    state_path = RUNS_DIR / f"{args.artists.stem}.json"
+    state_path = RUNS_DIR / f"{args.lineup.stem}.json"
     saved = load_saved_state(state_path)
 
     if args.dry_run:
@@ -1101,11 +1101,11 @@ def main():
     if state is None:
         # A resumed run always uses the inputs saved when it started (Decision D).
         state = RunState(state_path, {
-            "lineup_file": str(args.artists),
-            "lineup_file_resolved": str(args.artists.resolve()),
+            "lineup_file": str(args.lineup),
+            "lineup_file_resolved": str(args.lineup.resolve()),
             "lineup": artists,
             "playlist_name": args.playlist,
-            "description": f"Generated from {args.artists.name}",
+            "description": f"Generated from {args.lineup.name}",
             "track_limit_per_artist": config.track_limit_per_artist,
             "market": MARKET,
         })
