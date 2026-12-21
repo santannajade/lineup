@@ -6,7 +6,7 @@ Turn a festival poster into a Spotify playlist of the lineup's newest singles.
 2. **Review:** walk through the extracted lines and fix them up (split, edit, delete), producing
    a lineup file with one artist per line.
 3. **Playlist:** look up each artist on Spotify and add tracks from their newest singles to a
-   private playlist.
+   playlist.
 
 ## Prerequisites
 
@@ -116,8 +116,10 @@ make playlist NAME="Festival 2027" LINEUP=lineup.txt
 
 - The first run opens a browser to sign in to Spotify. The login is saved (`SPOTIFY_CACHE_PATH`)
   and reused.
-- The playlist is created private. If you already have a private playlist with that name, tracks
-  are added to it. A public playlist, or one you don't own, is refused.
+- The playlist is created public: Spotify's API currently ignores an app's request for a
+  private one. To make it private, open it in Spotify and choose ... > Make private. If you
+  already have a playlist with that name, public or private, tracks are added to it. One you
+  don't own is refused.
 - Each artist is searched on Spotify. An exact name match is used automatically; otherwise you
   pick from the top 5 results or skip the artist.
 - Up to `TRACK_LIMIT` tracks are collected per artist from their newest singles.
@@ -205,8 +207,8 @@ variable set in your shell overrides `.env`. Every setting has a default, so onl
   `.venv`, Python caches and interrupted runs). Run `make install` again afterwards.
 - **Rate limited (exit 75):** wait until the time it printed, then run the same command. If it
   keeps happening, raise `SPOTIFY_REQUEST_INTERVAL_SECONDS`.
-- **"is public" or "belongs to …, not you":** the playlist named by `NAME` can't be changed by
-  this script. Pick another `NAME`, or make your playlist private in Spotify.
+- **"belongs to …, not you":** a playlist you follow has the name you passed as `NAME`, and
+  Spotify only lets you add tracks to your own playlists. Pick another `NAME`.
 - **A saved run can't be read:** the error names the file in `.runs/`; delete it and start
   again.
 

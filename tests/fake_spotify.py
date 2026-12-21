@@ -30,6 +30,7 @@ class FakeSpotify:
         self.added = []  # track URIs added to the playlist
         self.playlists = playlists if playlists is not None else []
         self.on_request = on_request  # called before each request (e.g. to move a fake clock)
+        self.created = []  # keyword arguments of each playlist created
 
     def _request(self, name):
         if self.on_request:
@@ -49,9 +50,13 @@ class FakeSpotify:
 
     def current_user_playlist_create(self, name, public, collaborative, description):
         self._request("create")
+        self.created.append(
+            {"name": name, "public": public, "collaborative": collaborative,
+             "description": description}
+        )
         return {
             "id": "pl1", "name": name, "external_urls": {"spotify": "https://x/pl1"},
-            "owner": {"id": "me"}, "public": False,
+            "owner": {"id": "me"}, "public": public,
         }
 
     def search(self, q, type, limit, market):

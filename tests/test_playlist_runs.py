@@ -421,16 +421,22 @@ def test_a_playlist_you_dont_own_is_refused_before_any_search(harness):
     assert not harness.state_path.exists()
 
 
-def test_a_public_playlist_is_refused(harness):
-    public = dict(SOMEONE_ELSES, owner={"id": "me"}, public=True)
-    code, out = harness.run(FakeSpotify(playlists=[public]))
-    assert code == playlist.EXIT_ERROR, out
-    assert "is public" in out
+def test_a_new_playlist_is_created_public(harness):
+    # Spotify ignores a request for a private playlist, so the script doesn't make one.
+    fake = FakeSpotify()
+    code, out = harness.run(fake, answers=["1"])
+    assert code == 0, out
+    assert fake.created == [{
+        "name": "Test PL", "public": True, "collaborative": False,
+        "description": "Generated from lineup.txt",
+    }]
 
 
-def test_your_own_private_playlist_is_added_to(harness):
-    mine = dict(SOMEONE_ELSES, owner={"id": "me"}, public=False, id="mine")
+@pytest.mark.parametrize("public", [True, False])
+def test_your_own_playlist_is_added_to_public_or_private(harness, public):
+    mine = dict(SOMEONE_ELSES, owner={"id": "me"}, public=public, id="mine")
     fake = FakeSpotify(playlists=[mine])
     code, out = harness.run(fake, answers=["1"])
     assert code == 0, out
     assert "create" not in fake.calls
+    assert len(fake.added) == EXPECTED_TRACK_COUNT

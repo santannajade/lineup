@@ -251,7 +251,12 @@ def wait_with_countdown(seconds):
 def initialize_spotify(config):
     """Sign in and return (client, Spotify user ID)."""
 
-    SCOPE = "user-library-read playlist-modify-private playlist-read-private"
+    # Playlists are created public: Spotify ignores a request for a private one
+    # (see get_or_create_playlist), so the login can change both kinds.
+    SCOPE = (
+        "user-library-read playlist-read-private "
+        "playlist-modify-public playlist-modify-private"
+    )
 
     # Initialize OAuth / PKCE authentication.
     # The login token is saved to config.cache_path and reused on later runs.
@@ -379,28 +384,19 @@ def set_step(text):
     current_step = text
 
 
-def exit_playlist_refused(playlist, problem):
+def exit_playlist_refused(playlist):
     """
-    Stop before any artist lookups. This script's login can only change
-    private playlists that you own (scope playlist-modify-private), so Spotify
-    would refuse to add tracks at the very end of the run.
+    Stop before any artist lookups: the playlist with this name belongs to
+    someone else, and Spotify only lets you add tracks to your own playlists,
+    so it would refuse at the very end of the run.
     """
 
-    if problem == "public":
-        detail = (
-            "is public. This script can only add tracks to private playlists,\n"
-            "so Spotify would refuse the changes. Either:\n"
-            "  - make the playlist private in Spotify (open it, then ... > Make private), or\n"
-        )
-    else:
-        owner = playlist["owner"].get("display_name") or playlist["owner"]["id"]
-        detail = (
-            f"belongs to {owner}, not you (you follow it).\n"
-            "Spotify only lets you add tracks to your own playlists. Instead:\n"
-        )
+    owner = playlist["owner"].get("display_name") or playlist["owner"]["id"]
     print(
-        f'\nError: the playlist "{playlist["name"]}" {detail}'
-        "  - run again with a different --playlist name to create a new private one.\n"
+        f'\nError: the playlist "{playlist["name"]}" belongs to {owner}, not you '
+        "(you follow it).\n"
+        "Spotify only lets you add tracks to your own playlists. Instead, run again\n"
+        "with a different --playlist name to create a new one.\n"
         f"Playlist: {playlist['external_urls']['spotify']}\n"
         "Nothing was changed, and no artists were looked up."
     )
@@ -410,7 +406,11 @@ def exit_playlist_refused(playlist, problem):
 def get_or_create_playlist(sp, user_id, playlist_name, description=""):
     """
     Find an existing playlist by name (case-insensitive) and check it's
-    private and yours. Create a private one if there's no match.
+    yours. Create one if there's no match.
+
+    New playlists are public: Spotify's API ignores `public: false` when
+    creating a playlist (checked 2026-12-21), so this doesn't ask for private.
+    Make one private in the Spotify app if you want; the script works on both.
 
     Returns (playlist object, whether it was created).
     """
@@ -425,9 +425,7 @@ def get_or_create_playlist(sp, user_id, playlist_name, description=""):
             if playlist["name"].strip().casefold() == playlist_name.strip().casefold():
                 print(f"Found existing playlist: {playlist['name']}")
                 if playlist["owner"]["id"] != user_id:
-                    exit_playlist_refused(playlist, "not_owned")
-                if playlist.get("public") is True:
-                    exit_playlist_refused(playlist, "public")
+                    exit_playlist_refused(playlist)
                 return playlist, False
 
         # Fetch the next page, if one exists.
@@ -441,7 +439,7 @@ def get_or_create_playlist(sp, user_id, playlist_name, description=""):
 
     playlist = sp.current_user_playlist_create(
         name=playlist_name,
-        public=False,
+        public=True,
         collaborative=False,
         description=description
     )
@@ -903,7 +901,7 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
     operations = [
         ("1. Sign in and fetch your Spotify profile", "1 request"),
         (f'2. Look for a playlist named "{args.playlist}"', "1 request per 50 playlists"),
-        ("   If not found, create it (private), with the description", "1 request"),
+        ("   If not found, create it (public), with the description", "1 request"),
         (f'   "Generated from {args.lineup.name}"', ""),
         (f"3. For each of the {len(artists)} artists below:", ""),
         (f'   a. Search "artist:<name>" (market {MARKET})', "1 request"),
