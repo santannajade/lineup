@@ -7,7 +7,7 @@ SPOTIFY_CACHE_PATH ?= .cache
 TRACK_LIMIT_NOW = $(if $(TRACK_LIMIT),the $(TRACK_LIMIT) set in .env,the default 3)
 
 .DEFAULT_GOAL := help
-.PHONY: help install ocr review playlist clean
+.PHONY: help install ocr review playlist test clean
 
 help:
 	@echo "make install                              Install tesseract, uv and Python deps; create .env"
@@ -17,7 +17,8 @@ help:
 	@echo "    add DRY_RUN=1                         ...or only list what it would do, with no Spotify requests"
 	@echo "    add TRACK_LIMIT=N                     ...tracks per artist, instead of $(TRACK_LIMIT_NOW)"
 	@echo "    add RESUME=1 or DISCARD=1             ...answer the resume prompt for an interrupted run in advance"
-	@echo "make clean                                Remove .venv, Python caches, the saved Spotify login and interrupted runs"
+	@echo "make test                                 Run the test suite (no Spotify requests; ignores your .env and login)"
+	@echo "make clean                                Remove .venv, Python and test caches, the saved Spotify login and interrupted runs"
 
 install:
 	brew bundle install --file=Brewfile --no-upgrade
@@ -41,8 +42,11 @@ playlist:
 	@test -n "$(NAME)" && test -n "$(LINEUP)" || { echo "Usage: make playlist NAME=\"Playlist name\" LINEUP=path/to/lineup.txt"; exit 1; }
 	$(if $(TRACK_LIMIT),TRACK_LIMIT="$(TRACK_LIMIT)") uv run playlist.py --playlist "$(NAME)" --lineup "$(LINEUP)" $(if $(DRY_RUN),--dry-run) $(if $(RESUME),--resume) $(if $(DISCARD),--discard)
 
+test:
+	uv run pytest
+
 clean:
 	rm -rf .venv
 	rm -f "$(SPOTIFY_CACHE_PATH)"
-	rm -rf .runs
+	rm -rf .runs .pytest_cache
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +

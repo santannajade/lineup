@@ -149,6 +149,16 @@ goes.
 - **Exit codes:** `0` done, `1` error, `75` rate limited, `130` cancelled with Ctrl-C. Under
   `make` these show as `Error N`.
 
+## Tests
+
+```bash
+make test
+```
+
+Runs the test suite with pytest (installed by `make install`). The tests send nothing to
+Spotify and ignore your `.env` and saved login: they use their own settings and temporary
+folders.
+
 ## Configuration
 
 Settings live in `.env` (created from `.env.example` by `make install`, and gitignored). A

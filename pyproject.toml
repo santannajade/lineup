@@ -13,3 +13,12 @@ dependencies = [
 
 [tool.uv]
 package = false # these are scripts, not an installable library
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0", # test runner (make test)
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."] # import the scripts (ocr, review, playlist, ...) from the repo root

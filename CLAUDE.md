@@ -3,8 +3,8 @@
 See README.md for what this does, setup, the make commands and configuration.
 
 - Run Python with `uv run`, not a bare `python`; no virtualenv activation.
-- No tests, linting or type checking yet. Check changes with a dry run and the sample poster
-  (README, setup steps 5 and 6).
+- Run `make test` after changes (no linting or type checking yet). For what the tests don't
+  cover, use a dry run and the sample poster (README, setup steps 5 and 6).
 - When testing `make ocr` on the sample, pass a temporary `LINEUP=`: by default it saves next
   to the image and overwrites `samples/fresh_start_2027.txt`.
 - Don't start a real playlist run as a check: it's slow (one Spotify request every 30s by
