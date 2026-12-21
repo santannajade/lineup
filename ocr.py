@@ -7,7 +7,7 @@ import pytesseract
 from PIL import Image, UnidentifiedImageError
 
 from split_guess import Word
-from lineup_review import (
+from review import (
     confirm_overwrite,
     is_interactive,
     print_saved,

@@ -29,15 +29,15 @@ install:
 
 ocr:
 	@test -n "$(IMAGE)" || { echo "Usage: make ocr IMAGE=path/to/poster.jpg [LINEUP=path/to/lineup.txt]"; exit 1; }
-	uv run festival_ocr.py "$(IMAGE)" $(if $(LINEUP),--output "$(LINEUP)")
+	uv run ocr.py "$(IMAGE)" $(if $(LINEUP),--output "$(LINEUP)")
 
 review:
 	@test -n "$(LINEUP)" || { echo "Usage: make review LINEUP=path/to/lineup.txt"; exit 1; }
-	uv run lineup_review.py "$(LINEUP)"
+	uv run review.py "$(LINEUP)"
 
 playlist:
 	@test -n "$(NAME)" && test -n "$(LINEUP)" || { echo "Usage: make playlist NAME=\"Playlist name\" LINEUP=path/to/lineup.txt"; exit 1; }
-	$(if $(TRACK_LIMIT),TRACK_LIMIT="$(TRACK_LIMIT)") uv run headliner_playlist_create.py --playlist "$(NAME)" --lineup "$(LINEUP)" $(if $(DRY_RUN),--dry-run) $(if $(RESUME),--resume) $(if $(DISCARD),--discard)
+	$(if $(TRACK_LIMIT),TRACK_LIMIT="$(TRACK_LIMIT)") uv run playlist.py --playlist "$(NAME)" --lineup "$(LINEUP)" $(if $(DRY_RUN),--dry-run) $(if $(RESUME),--resume) $(if $(DISCARD),--discard)
 
 clean:
 	rm -rf .venv

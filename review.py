@@ -4,9 +4,9 @@ Interactive, human-in-the-loop review of a festival lineup.
 Walks through lines (typically raw OCR output) one at a time so the operator can
 keep, split, edit or delete each one, then shows the final artist list for a
 last pass (add, edit, remove) before saving. The saved file has one artist per
-line, the format headliner_playlist_create.py reads.
+line, the format playlist.py reads.
 
-Used by festival_ocr.py after extraction, and runnable on its own to review an
+Used by ocr.py after extraction, and runnable on its own to review an
 existing lineup file.
 """
 

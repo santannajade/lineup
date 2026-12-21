@@ -65,7 +65,7 @@ make ocr IMAGE=poster.jpg [LINEUP=lineup.txt]
 Saves the lineup next to the image as `poster.txt` unless you pass `LINEUP`. The review step starts
 right after the OCR.
 
-Run the script directly for more options (`uv run festival_ocr.py --help`):
+Run the script directly for more options (`uv run ocr.py --help`):
 
 | Argument | What it does |
 |---|---|
@@ -105,7 +105,7 @@ Then it shows the final list for a last pass:
   q        quit without saving       ?     show this help
 ```
 
-`uv run lineup_review.py lineup.txt --output other.txt` saves to a new file instead of
+`uv run review.py lineup.txt --output other.txt` saves to a new file instead of
 overwriting.
 
 ### 3. Build the playlist
