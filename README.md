@@ -169,6 +169,16 @@ make test UPDATE_FIXTURES=1
 git diff tests/fixtures
 ```
 
+## Files
+
+| Path | What it is |
+|---|---|
+| `ocr.py`, `review.py`, `playlist.py` | One script per step (`make ocr`, `make review`, `make playlist`). |
+| `split_guess.py` | Guesses where names split on an OCR line, for the review step. |
+| `run_state.py` | Saves the progress of a playlist run to `.runs/`, so it can resume. |
+| `samples/` | The sample poster and its reviewed lineup (`fresh_start_2027`), plus three harder posters kept for OCR tuning. |
+| `tests/` | The test suite (`make test`) and the recorded OCR output it uses (`tests/fixtures/`). |
+
 ## Configuration
 
 Settings live in `.env` (created from `.env.example` by `make install`, and gitignored). A
@@ -195,8 +205,8 @@ variable set in your shell overrides `.env`. Every setting has a default, so onl
   `.venv`, Python caches and interrupted runs). Run `make install` again afterwards.
 - **Rate limited (exit 75):** wait until the time it printed, then run the same command. If it
   keeps happening, raise `SPOTIFY_REQUEST_INTERVAL_SECONDS`.
-- **"Playlist is public" or "not yours":** pick another `NAME`, or make your playlist private in
-  Spotify.
+- **"is public" or "belongs to …, not you":** the playlist named by `NAME` can't be changed by
+  this script. Pick another `NAME`, or make your playlist private in Spotify.
 - **A saved run can't be read:** the error names the file in `.runs/`; delete it and start
   again.
 
