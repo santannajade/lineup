@@ -31,6 +31,7 @@ class FakeSpotify:
         self.playlists = playlists if playlists is not None else []
         self.on_request = on_request  # called before each request (e.g. to move a fake clock)
         self.created = []  # keyword arguments of each playlist created
+        self.covers = []  # (playlist ID, Base64 JPEG) of each cover uploaded
 
     def _request(self, name):
         if self.on_request:
@@ -92,3 +93,7 @@ class FakeSpotify:
     def playlist_add_items(self, playlist_id, items):
         self._request("add")
         self.added.extend(items)
+
+    def playlist_upload_cover_image(self, playlist_id, image_b64):
+        self._request("cover")
+        self.covers.append((playlist_id, image_b64))

@@ -120,6 +120,10 @@ make playlist NAME="Festival 2027" LINEUP=lineup.txt
   private one. To make it private, open it in Spotify and choose ... > Make private. If you
   already have a playlist with that name, public or private, tracks are added to it. One you
   don't own is refused.
+- A new playlist gets the description "Generated from <lineup file>" unless you pass
+  `DESCRIPTION`, and a cover image if you pass `PHOTO` (e.g. the poster; it's shrunk to fit
+  Spotify's 256 KB limit). Both apply only to a playlist the run creates: on an existing one
+  they're skipped with a note, and you can change them in the Spotify app.
 - Each artist is searched on Spotify. An exact name match is used automatically; otherwise you
   pick from the top 5 results or skip the artist.
 - Up to `TRACK_LIMIT` tracks are collected per artist from their newest singles.
@@ -131,6 +135,8 @@ Options:
 |---|---|---|
 | `DRY_RUN=1` | `--dry-run` | List what a run would do and estimate how long it takes. Doesn't sign in or send anything. |
 | `TRACK_LIMIT=N` | (env var) | Tracks per artist for this run, overriding `TRACK_LIMIT` in `.env`. |
+| `PHOTO=path` | `--photo PATH` | Cover image for a new playlist. Default: none (Spotify makes one). |
+| `DESCRIPTION="..."` | `--description TEXT` | Description for a new playlist. Default: "Generated from <lineup file>". |
 | `RESUME=1` | `--resume` | Resume an interrupted run without asking. |
 | `DISCARD=1` | `--discard` | Discard an interrupted run without asking and start fresh. |
 

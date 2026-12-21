@@ -440,3 +440,89 @@ def test_your_own_playlist_is_added_to_public_or_private(harness, public):
     assert code == 0, out
     assert "create" not in fake.calls
     assert len(fake.added) == EXPECTED_TRACK_COUNT
+
+
+# --- Photo and description (new playlists only) -------------------------------
+
+@pytest.fixture
+def photo(tmp_path):
+    from PIL import Image
+
+    path = tmp_path / "poster.jpg"
+    Image.new("RGB", (300, 400), (200, 30, 60)).save(path)
+    return path
+
+
+def test_a_new_playlist_gets_the_description_and_cover(harness, photo):
+    fake = FakeSpotify()
+    code, out = harness.run(
+        fake, ["--photo", str(photo), "--description", "Fresh Start 2027"], answers=["1"]
+    )
+    assert code == 0, out
+    assert fake.created[0]["description"] == "Fresh Start 2027"
+    assert [playlist_id for playlist_id, _ in fake.covers] == ["pl1"]
+    assert fake.calls[-2:] == ["add", "cover"]  # the cover goes on after the tracks
+
+
+def test_an_existing_playlist_skips_photo_and_description_with_a_note(harness, photo):
+    mine = dict(SOMEONE_ELSES, owner={"id": "me"}, id="mine")
+    fake = FakeSpotify(playlists=[mine])
+    code, out = harness.run(
+        fake, ["--photo", str(photo), "--description", "New text"], answers=["1"]
+    )
+    assert code == 0, out
+    assert "create" not in fake.calls and "cover" not in fake.calls
+    assert "PHOTO and DESCRIPTION only apply to a new playlist" in out
+    assert len(fake.added) == EXPECTED_TRACK_COUNT
+
+
+def test_the_default_description_on_an_existing_playlist_needs_no_note(harness):
+    mine = dict(SOMEONE_ELSES, owner={"id": "me"}, id="mine")
+    code, out = harness.run(FakeSpotify(playlists=[mine]), answers=["1"])
+    assert code == 0, out
+    assert "only apply to a new playlist" not in out
+
+
+def test_a_missing_photo_stops_before_any_request(harness, tmp_path):
+    fake = FakeSpotify()
+    code, out = harness.run(fake, ["--photo", str(tmp_path / "nope.jpg")])
+    assert code == playlist.EXIT_ERROR, out
+    assert "photo not found" in out
+    assert fake.request_count == 0
+    assert not harness.state_path.exists()
+
+
+def test_a_refused_cover_warns_and_the_run_still_finishes(harness, photo):
+    error = spotipy.SpotifyException(400, -1, "bad image")
+    fake = FakeSpotify(fail_at=REFERENCE_REQUESTS + 1, fail_with=error)
+    code, out = harness.run(fake, ["--photo", str(photo)], answers=["1"])
+    assert code == 0, out
+    assert "Spotify refused the cover image (400)" in out
+    assert len(fake.added) == EXPECTED_TRACK_COUNT
+    assert not harness.state_path.exists()
+
+
+def test_a_429_at_the_cover_resumes_with_only_the_cover(harness, photo):
+    code, out = harness.run(
+        FakeSpotify(fail_at=REFERENCE_REQUESTS + 1, fail_with=rate_limit_error(retry_after="0")),
+        ["--photo", str(photo)], answers=["1"],
+    )
+    assert code == playlist.EXIT_RATE_LIMITED, out
+
+    resumed = FakeSpotify()
+    code, out = harness.run(resumed, ["--photo", str(photo)], answers=["y"])
+    assert code == 0, out
+    assert resumed.calls == ["me", "cover"]
+
+
+def test_a_photo_removed_before_resuming_warns_and_finishes(harness, photo):
+    harness.run(FakeSpotify(fail_at=8, fail_with=KeyboardInterrupt()),
+                ["--photo", str(photo)], answers=["1"])
+    photo.unlink()
+
+    # Resuming uses the saved inputs, so the run doesn't need --photo again.
+    resumed = FakeSpotify()
+    code, out = harness.run(resumed, answers=["y", "1"])
+    assert code == 0, out
+    assert "the cover wasn't set: photo not found" in out
+    assert "cover" not in resumed.calls

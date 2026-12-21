@@ -23,6 +23,11 @@ def run(*command):
     )
 
 
+def squeeze(text):
+    """Collapse runs of spaces: options make leaves out still leave their spaces."""
+    return " ".join(text.split())
+
+
 @pytest.mark.parametrize("script", ["ocr.py", "review.py", "playlist.py"])
 def test_help(script):
     result = run(sys.executable, script, "--help")
@@ -52,8 +57,18 @@ def test_make_playlist_passes_the_options_through():
     assert result.returncode == 0, result.stderr
     assert (
         'TRACK_LIMIT="7" uv run playlist.py --playlist "Test" --lineup "x.txt" --dry-run --resume'
-        in result.stdout
+        in squeeze(result.stdout)
     )
+
+
+@pytest.mark.skipif(shutil.which("make") is None, reason="make isn't installed")
+def test_make_playlist_passes_photo_and_description_through():
+    result = run(
+        "make", "-n", "playlist", "NAME=Test", "LINEUP=x.txt",
+        "PHOTO=poster.jpg", "DESCRIPTION=Fresh Start 2027",
+    )
+    assert result.returncode == 0, result.stderr
+    assert '--photo "poster.jpg" --description "Fresh Start 2027"' in squeeze(result.stdout)
 
 
 # Names Tesseract reads reliably from the sample poster today. If an upgrade

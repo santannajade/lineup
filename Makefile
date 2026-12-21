@@ -16,6 +16,8 @@ help:
 	@echo "make playlist NAME=\"...\" LINEUP=x.txt     Create or update a Spotify playlist from a lineup file"
 	@echo "    add DRY_RUN=1                         ...or only list what it would do, with no Spotify requests"
 	@echo "    add TRACK_LIMIT=N                     ...tracks per artist, instead of $(TRACK_LIMIT_NOW)"
+	@echo "    add PHOTO=poster.jpg                  ...cover image for a new playlist (default: none, Spotify makes one)"
+	@echo "    add DESCRIPTION=\"...\"                 ...description for a new playlist (default: \"Generated from <lineup file>\")"
 	@echo "    add RESUME=1 or DISCARD=1             ...answer the resume prompt for an interrupted run in advance"
 	@echo "make test                                 Run the test suite (no Spotify requests; ignores your .env and login)"
 	@echo "    add UPDATE_FIXTURES=1                 ...re-record the OCR fixture from real Tesseract first (review with git diff)"
@@ -41,7 +43,7 @@ review:
 
 playlist:
 	@test -n "$(NAME)" && test -n "$(LINEUP)" || { echo "Usage: make playlist NAME=\"Playlist name\" LINEUP=path/to/lineup.txt"; exit 1; }
-	$(if $(TRACK_LIMIT),TRACK_LIMIT="$(TRACK_LIMIT)") uv run playlist.py --playlist "$(NAME)" --lineup "$(LINEUP)" $(if $(DRY_RUN),--dry-run) $(if $(RESUME),--resume) $(if $(DISCARD),--discard)
+	$(if $(TRACK_LIMIT),TRACK_LIMIT="$(TRACK_LIMIT)") uv run playlist.py --playlist "$(NAME)" --lineup "$(LINEUP)" $(if $(PHOTO),--photo "$(PHOTO)") $(if $(DESCRIPTION),--description "$(DESCRIPTION)") $(if $(DRY_RUN),--dry-run) $(if $(RESUME),--resume) $(if $(DISCARD),--discard)
 
 test:
 	$(if $(UPDATE_FIXTURES),UPDATE_FIXTURES=1) uv run pytest

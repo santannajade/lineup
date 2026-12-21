@@ -26,13 +26,19 @@ class LocalSpotify:
     def __init__(self):
         self.responses = {}
         self.requests = []
+        self.content_types = []
         server = self
 
         class Handler(BaseHTTPRequestHandler):
             def _answer(self):
                 length = int(self.headers.get("Content-Length") or 0)
-                body = json.loads(self.rfile.read(length)) if length else None
+                raw = self.rfile.read(length).decode() if length else ""
+                if self.headers.get("Content-Type") == "application/json" and raw:
+                    body = json.loads(raw)
+                else:
+                    body = raw or None  # e.g. a Base64 image for the cover
                 server.requests.append((self.command, self.path, body))
+                server.content_types.append(self.headers.get("Content-Type"))
 
                 status, headers, payload = 200, {}, {}
                 for prefix, answers in server.responses.items():
@@ -48,7 +54,7 @@ class LocalSpotify:
                 self.end_headers()
                 self.wfile.write(data)
 
-            do_GET = do_POST = _answer
+            do_GET = do_POST = do_PUT = _answer
 
             def log_message(self, *args):
                 pass  # keep test output quiet
@@ -136,3 +142,13 @@ def test_requests_are_paced(server, monkeypatch):
     assert len(waits) == 2
     assert all(29 < wait <= 30 for wait in waits)
     assert sp.request_count == 3
+
+
+def test_the_cover_is_put_as_base64_jpeg(server, client):
+    server.responses["/v1/playlists"] = [(202, {}, {})]
+
+    client.playlist_upload_cover_image("PL123", "aGVsbG8=")
+
+    assert server.requests == [("PUT", "/v1/playlists/PL123/images", "aGVsbG8=")]
+    assert server.content_types == ["image/jpeg"]
+

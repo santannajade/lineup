@@ -1,6 +1,8 @@
 import os
 import spotipy
 import argparse
+import base64
+import io
 import math
 import requests
 import shutil
@@ -11,6 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from dotenv import load_dotenv
+from PIL import Image, UnidentifiedImageError
 from spotipy.cache_handler import CacheFileHandler
 from spotipy.oauth2 import SpotifyOauthError, SpotifyPKCE
 from urllib3.util.retry import Retry
@@ -158,6 +161,23 @@ def parse_arguments():
         )
     )
 
+    parser.add_argument(
+        "--photo",
+        type=Path,
+        help=(
+            "Image to use as the cover of a new playlist (e.g. the poster). "
+            "Default: none, Spotify makes its own."
+        )
+    )
+
+    parser.add_argument(
+        "--description",
+        help=(
+            "Description for a new playlist. "
+            "Default: 'Generated from <lineup file name>'."
+        )
+    )
+
     answer = parser.add_mutually_exclusive_group()
     answer.add_argument(
         "--resume",
@@ -255,7 +275,8 @@ def initialize_spotify(config):
     # (see get_or_create_playlist), so the login can change both kinds.
     SCOPE = (
         "user-library-read playlist-read-private "
-        "playlist-modify-public playlist-modify-private"
+        "playlist-modify-public playlist-modify-private "
+        "ugc-image-upload"  # the playlist cover (--photo)
     )
 
     # Initialize OAuth / PKCE authentication.
@@ -306,6 +327,11 @@ MARKET = "US"
 # Spotify accepts at most 100 tracks per "add items to playlist" request.
 ADD_BATCH_SIZE = 100
 
+# Spotify's limit for a playlist cover: a Base64-encoded JPEG of at most 256 KB.
+COVER_MAX_BYTES = 256 * 1000
+# Covers show at up to 640px; start a bit larger and shrink until it fits.
+COVER_START_SIZE = 1000
+
 # How many singles to request per page when looking for an artist's newest
 # releases. Small, since only a few tracks per artist are needed.
 SINGLES_PAGE_SIZE = 10
@@ -335,11 +361,12 @@ def paced_duration(request_count, interval):
     return max(0, request_count - 1) * interval
 
 
-def request_estimate(artist_count, track_limit, playlist_known=False):
+def request_estimate(artist_count, track_limit, playlist_known=False, cover=False):
     """
     Rough (low, high) number of Spotify requests for a run, assuming every
     artist is found. Artists not found on Spotify cost only the search.
-    `playlist_known` (a resumed run) leaves out finding the playlist.
+    `playlist_known` (a resumed run) leaves out finding the playlist; `cover`
+    adds the cover upload (high only: an existing playlist skips it).
     """
 
     batches = max(1, math.ceil(artist_count * track_limit / ADD_BATCH_SIZE))
@@ -348,6 +375,8 @@ def request_estimate(artist_count, track_limit, playlist_known=False):
     low = 1 + playlist_low + artist_count * (1 + 1 + 1) + batches
     # high: profile, playlist page, create; search, singles list, a lookup per track
     high = 1 + playlist_high + artist_count * (1 + 1 + track_limit) + batches
+    if cover:
+        high += 1
     return low, high
 
 
@@ -681,6 +710,63 @@ def add_tracks_to_playlist(sp, state, playlist_id, track_uris):
         state.record("add", key, batch=batch_number, count=len(batch))
 
 
+def prepare_cover(path):
+    """
+    Turn an image file into the Base64 JPEG text Spotify wants for a playlist
+    cover, shrinking it until it's under COVER_MAX_BYTES. Raises ValueError
+    with a readable message if the file can't be used.
+    """
+
+    try:
+        with Image.open(path) as image:
+            image = image.convert("RGB")
+    except FileNotFoundError:
+        raise ValueError(f"photo not found: {path}") from None
+    except (UnidentifiedImageError, OSError) as e:
+        raise ValueError(f"{path} could not be read as an image ({e})") from None
+
+    image.thumbnail((COVER_START_SIZE, COVER_START_SIZE))
+    while True:
+        buffer = io.BytesIO()
+        image.save(buffer, format="JPEG", quality=85)
+        encoded = base64.b64encode(buffer.getvalue())
+        if len(encoded) <= COVER_MAX_BYTES:
+            return encoded.decode("ascii")
+        if min(image.size) <= 64:
+            raise ValueError(f"{path} can't be shrunk under Spotify's 256 KB cover limit")
+        image = image.resize((int(image.width * 0.8), int(image.height * 0.8)))
+
+
+def cover_step(sp, state, playlist):
+    """
+    Upload --photo as the cover of a playlist this run created, once. A cover
+    Spotify refuses (or a photo that's gone missing since the run started)
+    gets a warning; the tracks are already in, so the run still finishes. A
+    rate limit or network error stops the run as usual, and resuming retries.
+    """
+
+    photo = state.inputs.get("photo")
+    if not photo or not playlist["created"] or state.get("cover") is not None:
+        return
+
+    set_step("setting the playlist cover")
+    print(f"\nSetting the cover image from {photo}...")
+    try:
+        sp.playlist_upload_cover_image(playlist["id"], prepare_cover(photo))
+    except ValueError as e:
+        print(f"Warning: the cover wasn't set: {e}. Set it in the Spotify app instead.")
+        state.record("cover", "cover", ok=False, error=str(e))
+        return
+    except spotipy.SpotifyException as e:
+        if is_rate_limit(e):
+            raise
+        print(f"Warning: Spotify refused the cover image ({e.http_status}): {e.msg}\n"
+              "Set it in the Spotify app instead.")
+        state.record("cover", "cover", ok=False, error=f"{e.http_status}")
+        return
+    state.record("cover", "cover", ok=True)
+
+
 def describe_result(entry):
     result = entry["result"]
     if result in ("exact", "picked"):
@@ -880,6 +966,13 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
               f"(token saved to {config.cache_path})")
     print(f"  Track limit per artist: {limit} (TRACK_LIMIT)")
     print(f"  Keep awake:             {'on' if config.keep_awake else 'off'} (KEEP_AWAKE)")
+    description = args.description or default_description(args.lineup)
+    print(f'  Description:            "{description}" '
+          f"({'DESCRIPTION' if args.description else 'default'}; new playlist only)")
+    if args.photo:
+        print(f"  Photo:                  {args.photo} (PHOTO; checked; new playlist only)")
+    else:
+        print("  Photo:                  none (Spotify makes its own cover)")
 
     if rate_limit_until:
         left = format_duration((rate_limit_until - datetime.now()).total_seconds())
@@ -901,8 +994,7 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
     operations = [
         ("1. Sign in and fetch your Spotify profile", "1 request"),
         (f'2. Look for a playlist named "{args.playlist}"', "1 request per 50 playlists"),
-        ("   If not found, create it (public), with the description", "1 request"),
-        (f'   "Generated from {args.lineup.name}"', ""),
+        ("   If not found, create it (public), with the description above", "1 request"),
         (f"3. For each of the {len(artists)} artists below:", ""),
         (f'   a. Search "artist:<name>" (market {MARKET})', "1 request"),
         ("      exact match: used automatically", ""),
@@ -912,6 +1004,8 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
         ("      credited to the artist are collected", ""),
         (f"4. Add up to {max_tracks} tracks, {ADD_BATCH_SIZE} per request", f"{batches} request{'s' if batches != 1 else ''}"),
     ]
+    if args.photo:
+        operations.append(("5. Set the cover from the photo (new playlist only)", "1 request"))
     column = max(len(text) for text, _ in operations) + 3
 
     print("\nOperations (for a fresh run):")
@@ -932,7 +1026,7 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
         print(f"  Note: listed more than once: {artists[group[0] - 1]} ({numbers}); "
               "each copy is searched separately")
 
-    low, estimate = request_estimate(len(artists), limit)
+    low, estimate = request_estimate(len(artists), limit, cover=bool(args.photo))
     per_artist = 1 + 1 + limit
 
     print("\nEstimated Spotify requests:")
@@ -950,6 +1044,10 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
     else:
         print("  Pacing is off: requests are sent as fast as Spotify answers.")
     print("\nNo requests were sent. Run again without --dry-run to do this for real.")
+
+
+def default_description(lineup_file):
+    return f"Generated from {lineup_file.name}"
 
 
 def load_saved_state(path):
@@ -971,7 +1069,8 @@ def run(state, config):
 
     done, _, _ = run_progress(state)
     low, high = request_estimate(
-        len(lineup) - done, track_limit, state.get("playlist") is not None
+        len(lineup) - done, track_limit, state.get("playlist") is not None,
+        cover=bool(state.inputs.get("photo")) and state.get("cover") is None,
     )
     if config.request_interval_seconds > 0:
         print(f"Pacing: 1 Spotify request every {config.request_interval_seconds:g}s, "
@@ -993,6 +1092,14 @@ def run(state, config):
 
         playlist = playlist_step(sp, state, user_id)
         print(f"Playlist URL: {playlist['url']}")
+        if not playlist["created"]:
+            not_applied = [name for name, given in (
+                ("PHOTO", state.inputs.get("photo")),
+                ("DESCRIPTION", state.inputs.get("custom_description")),
+            ) if given]
+            if not_applied:
+                print(f"Note: {' and '.join(not_applied)} only apply to a new playlist, so "
+                      "they're skipped for this existing one. Change them in the Spotify app.")
 
         results = []
         for index, artist_name in enumerate(lineup):
@@ -1012,6 +1119,8 @@ def run(state, config):
         if track_uris:
             print(f"\nAdding {len(track_uris)} tracks to the playlist...")
             add_tracks_to_playlist(sp, state, playlist["id"], track_uris)
+
+        cover_step(sp, state, playlist)
 
     except KeyboardInterrupt:
         print(f"\n\nCancelled. {progress_note(state)}")
@@ -1074,6 +1183,14 @@ def main():
         print("Error: No artist names found in file.")
         sys.exit(EXIT_ERROR)
 
+    # Check the photo now, before any request, rather than at the end of the run.
+    if args.photo is not None:
+        try:
+            prepare_cover(args.photo)
+        except ValueError as e:
+            print(f"Error: {e}.")
+            sys.exit(EXIT_ERROR)
+
     print(f"\nLoaded {len(artists)} artists from {args.lineup}")
     print(f"Tracks per artist: up to {config.track_limit_per_artist}")
 
@@ -1103,7 +1220,9 @@ def main():
             "lineup_file_resolved": str(args.lineup.resolve()),
             "lineup": artists,
             "playlist_name": args.playlist,
-            "description": f"Generated from {args.lineup.name}",
+            "description": args.description or default_description(args.lineup),
+            "custom_description": bool(args.description),
+            "photo": str(args.photo.resolve()) if args.photo else None,
             "track_limit_per_artist": config.track_limit_per_artist,
             "market": MARKET,
         })
