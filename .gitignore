@@ -17,3 +17,6 @@ __pycache__/
 
 # macOS
 .DS_Store
+
+# Personal Claude Code overrides (the shared .claude/settings.json is committed)
+.claude/settings.local.json
