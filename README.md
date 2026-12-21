@@ -1,7 +1,194 @@
-# scripts
+# lineup
 
-Small personal scripts, one folder each. Each folder has its own setup and README.
+Turn a festival poster into a Spotify playlist of the lineup's newest singles.
 
-| Folder | What it does |
+1. **OCR:** read the artist names off a poster image with Tesseract.
+2. **Review:** walk through the extracted lines and fix them up (split, edit, delete), producing
+   a lineup file with one artist per line.
+3. **Playlist:** look up each artist on Spotify and add tracks from their newest singles to a
+   private playlist.
+
+## Prerequisites
+
+- macOS with [Homebrew](https://brew.sh)
+- Xcode Command Line Tools, for `make` and `git`: `xcode-select --install`
+- A Spotify account
+
+You don't need Python installed: uv downloads the version pinned in `.python-version`.
+
+## Setup
+
+1. Clone the repo and go into it:
+
+   ```bash
+   git clone <repo-url> lineup
+   cd lineup
+   ```
+
+2. Install everything (Tesseract, uv, the Python packages) and create `.env`:
+
+   ```bash
+   make install
+   ```
+
+3. Create a Spotify app in the [Developer Dashboard](https://developer.spotify.com/dashboard).
+   Under **Redirect URIs**, add the value of `SPOTIFY_REDIRECT_URI` from `.env` exactly as it
+   appears there (default `http://127.0.0.1:8888`). Copy the app's **Client ID**.
+
+4. Edit `.env` and set `SPOTIFY_CLIENT_ID` to that client ID.
+
+5. Smoke test the OCR step on the sample poster:
+
+   ```bash
+   make ocr IMAGE=samples/fresh_start_2027.jpg LINEUP=test_lineup.txt
+   ```
+
+   Press `f` then `w` to accept the lines as they are and save, then delete `test_lineup.txt`.
+
+6. Check the playlist step without signing in or sending anything to Spotify:
+
+   ```bash
+   make playlist NAME="Test" LINEUP=samples/fresh_start_2027.txt DRY_RUN=1
+   ```
+
+Run `make` targets from the repo root, or from anywhere with `make -C path/to/lineup ...`.
+`make help` lists them all.
+
+## Usage
+
+### 1. Read a poster
+
+```bash
+make ocr IMAGE=poster.jpg [LINEUP=lineup.txt]
+```
+
+Saves the lineup next to the image as `poster.txt` unless you pass `LINEUP`. The review step starts
+right after the OCR.
+
+Run the script directly for more options (`uv run festival_ocr.py --help`):
+
+| Argument | What it does |
 |---|---|
-| [festival-ocr](festival-ocr/README.md) | Turn a festival poster into a Spotify playlist of the lineup's newest singles. |
+| `image_path` | The poster image. |
+| `--output PATH` | Where to save the lineup (default: the image's name with `.txt`). |
+| `--no-review` | Skip the review and save the raw OCR lines. |
+| `--lang LANG` | OCR language (default `eng`). |
+| `--confidence` | Show Tesseract's confidence score for each word. |
+| `--tesseract PATH` | Full path to the `tesseract` binary, if it isn't on your `PATH`. |
+
+### 2. Review the lineup
+
+OCR output is messy: names run together on one line, get cut off, or pick up junk from the
+artwork. The review step fixes that by hand. It runs after `make ocr`, or on any lineup file:
+
+```bash
+make review LINEUP=lineup.txt
+```
+
+First it goes through the lines one at a time:
+
+```
+  Enter  keep line as one artist     s  split (pre-filled with a guess)
+  e      edit the line               d  delete the line
+  b      go back one line            f  keep this and all remaining lines
+  ?      show this help
+```
+
+`s` pre-fills a comma-separated guess at where the names split, based on the gaps between words
+on the poster. Edit it and press Enter.
+
+Then it shows the final list for a last pass:
+
+```
+  a        add an artist             e N   edit artist N
+  r N      remove artist N           w     save and finish
+  q        quit without saving       ?     show this help
+```
+
+`uv run lineup_review.py lineup.txt --output other.txt` saves to a new file instead of
+overwriting.
+
+### 3. Build the playlist
+
+```bash
+make playlist NAME="Festival 2027" LINEUP=lineup.txt
+```
+
+- The first run opens a browser to sign in to Spotify. The login is saved (`SPOTIFY_CACHE_PATH`)
+  and reused.
+- The playlist is created private. If you already have a private playlist with that name, tracks
+  are added to it. A public playlist, or one you don't own, is refused.
+- Each artist is searched on Spotify. An exact name match is used automatically; otherwise you
+  pick from the top 5 results or skip the artist.
+- Up to `TRACK_LIMIT` tracks are collected per artist from their newest singles.
+  Nothing is added to the playlist until every artist is done.
+
+Options:
+
+| make | Script flag | What it does |
+|---|---|---|
+| `DRY_RUN=1` | `--dry-run` | List what a run would do and estimate how long it takes. Doesn't sign in or send anything. |
+| `TRACK_LIMIT=N` | (env var) | Tracks per artist for this run, overriding `TRACK_LIMIT` in `.env`. |
+| `RESUME=1` | `--resume` | Resume an interrupted run without asking. |
+| `DISCARD=1` | `--discard` | Discard an interrupted run without asking and start fresh. |
+
+### Long runs
+
+Requests are paced (one every 30 seconds by default) to stay under Spotify's rate limit, so a
+full lineup can take hours. The run prints an estimate at the start, and the elapsed time as it
+goes.
+
+- **Interruptions:** progress is saved to `.runs/` after every step. If a run stops (Ctrl-C, an
+  error, a rate limit), run the same command again: it asks whether to resume (y/n) and picks up
+  where it left off without repeating requests. A resumed run keeps the lineup and track limit
+  it started with.
+- **Rate limits:** if Spotify answers 429, the run saves its progress, prints when you can try
+  again, and exits. Runs started before then exit without sending anything.
+- **Sleep:** while a run is going, the Mac is kept from idle-sleeping (`KEEP_AWAKE`). Closing
+  the lid on battery still sleeps it, so stay plugged in.
+- **Exit codes:** `0` done, `1` error, `75` rate limited, `130` cancelled with Ctrl-C. Under
+  `make` these show as `Error N`.
+
+## Configuration
+
+Settings live in `.env` (created from `.env.example` by `make install`, and gitignored). A
+variable set in your shell overrides `.env`. Every setting has a default, so only
+`SPOTIFY_CLIENT_ID` is required.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `SPOTIFY_CLIENT_ID` | none | Your Spotify app's client ID. |
+| `SPOTIFY_REDIRECT_URI` | `http://127.0.0.1:8888` | Must match a redirect URI in your app's dashboard exactly. |
+| `SPOTIFY_CACHE_PATH` | `.cache` | Where the Spotify login is saved. Relative paths are from the repo root. |
+| `TRACK_LIMIT` | `3` | Max tracks per artist, from their newest singles. |
+| `SPOTIFY_REQUEST_INTERVAL_SECONDS` | `30` | Seconds between Spotify requests. `0` turns pacing off. |
+| `KEEP_AWAKE` | `1` | `1` keeps the Mac awake during a playlist run, `0` doesn't. |
+
+## Troubleshooting
+
+- **"Tesseract executable not found":** Tesseract isn't installed or isn't on your `PATH`.
+  Run `make install`, or pass `--tesseract /path/to/tesseract`.
+- **`INVALID_CLIENT: Invalid redirect URI`:** the redirect URI in `.env` doesn't exactly match
+  one in your Spotify app's dashboard (watch for `localhost` vs `127.0.0.1`, the port, and a
+  trailing slash).
+- **Sign out or switch Spotify accounts:** `make clean` deletes the saved login (along with
+  `.venv`, Python caches and interrupted runs). Run `make install` again afterwards.
+- **Rate limited (exit 75):** wait until the time it printed, then run the same command. If it
+  keeps happening, raise `SPOTIFY_REQUEST_INTERVAL_SECONDS`.
+- **"Playlist is public" or "not yours":** pick another `NAME`, or make your playlist private in
+  Spotify.
+- **A saved run can't be read:** the error names the file in `.runs/`; delete it and start
+  again.
+
+## References
+
+- Spotify Web API: https://developer.spotify.com/documentation/web-api
+- Spotify Developer Dashboard: https://developer.spotify.com/dashboard
+- Spotify authorization (PKCE): https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow
+- spotipy: https://github.com/spotipy-dev/spotipy (docs: https://spotipy.readthedocs.io)
+- pytesseract: https://github.com/madmaze/pytesseract
+- Tesseract: https://github.com/tesseract-ocr/tesseract
+- Pillow: https://github.com/python-pillow/Pillow
+- prompt_toolkit: https://github.com/prompt-toolkit/python-prompt-toolkit
+- python-dotenv: https://github.com/theskumar/python-dotenv
+- uv: https://github.com/astral-sh/uv

@@ -1,8 +1,8 @@
 """
 Saved progress for an interrupted playlist run.
 
-A run's state lives in festival-ocr/.runs/<artist-file-name>.json while the run
-is unfinished, and is deleted when it finishes. It holds the run's inputs plus
+A run's state lives in .runs/<lineup-file-name>.json while the run is
+unfinished, and is deleted when it finishes. It holds the run's inputs plus
 an append-only log of operations already completed: each Spotify request that
 succeeded, and each answer the operator gave. It's a record, not a queue:
 nothing is written for operations that haven't happened yet.

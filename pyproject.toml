@@ -1,5 +1,5 @@
 [project]
-name = "festival-ocr"
+name = "lineup"
 version = "0.1.0"
 description = "Turn a festival poster into a lineup list, then into a Spotify playlist."
 requires-python = ">=3.12"

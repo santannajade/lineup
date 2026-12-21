@@ -63,7 +63,7 @@ def client_id_is_set(client_id):
 
 def load_config(require_client_id=True):
     """
-    Read settings from festival-ocr/.env (if present) and the environment.
+    Read settings from .env (if present) and the environment.
     Variables already set in the shell take precedence over .env.
     `require_client_id=False` (dry runs) allows the placeholder client ID.
     """

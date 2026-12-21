@@ -1,4 +1,4 @@
-# Run these targets from the festival-ocr/ folder.
+# Run these targets from the repo root.
 
 # Pick up SPOTIFY_CACHE_PATH (and the rest) from .env when it exists.
 -include .env
