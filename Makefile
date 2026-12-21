@@ -18,6 +18,7 @@ help:
 	@echo "    add TRACK_LIMIT=N                     ...tracks per artist, instead of $(TRACK_LIMIT_NOW)"
 	@echo "    add RESUME=1 or DISCARD=1             ...answer the resume prompt for an interrupted run in advance"
 	@echo "make test                                 Run the test suite (no Spotify requests; ignores your .env and login)"
+	@echo "    add UPDATE_FIXTURES=1                 ...re-record the OCR fixture from real Tesseract first (review with git diff)"
 	@echo "make clean                                Remove .venv, Python and test caches, the saved Spotify login and interrupted runs"
 
 install:
@@ -43,7 +44,7 @@ playlist:
 	$(if $(TRACK_LIMIT),TRACK_LIMIT="$(TRACK_LIMIT)") uv run playlist.py --playlist "$(NAME)" --lineup "$(LINEUP)" $(if $(DRY_RUN),--dry-run) $(if $(RESUME),--resume) $(if $(DISCARD),--discard)
 
 test:
-	uv run pytest
+	$(if $(UPDATE_FIXTURES),UPDATE_FIXTURES=1) uv run pytest
 
 clean:
 	rm -rf .venv

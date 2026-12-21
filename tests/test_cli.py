@@ -1,0 +1,73 @@
+"""
+Command-line smoke tests: each script runs as a separate process, the way make
+runs it. Includes the one test that uses the real Tesseract.
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+from ocr_fixture import REPO_ROOT, SAMPLE_IMAGE, tesseract_installed
+
+SAMPLE_LINEUP = REPO_ROOT / "samples" / "fresh_start_2027.txt"
+
+
+def run(*command):
+    """Run a command from the repo root with the test settings (see conftest.py)."""
+    return subprocess.run(
+        command, cwd=REPO_ROOT, env=os.environ.copy(),
+        capture_output=True, text=True, timeout=120,
+    )
+
+
+@pytest.mark.parametrize("script", ["ocr.py", "review.py", "playlist.py"])
+def test_help(script):
+    result = run(sys.executable, script, "--help")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.startswith("usage:")
+
+
+def test_dry_run_on_the_sample():
+    result = run(
+        sys.executable, "playlist.py",
+        "--playlist", "Test", "--lineup", str(SAMPLE_LINEUP), "--dry-run",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "DRY RUN: nothing will be sent to Spotify" in result.stdout
+    assert "Loaded 25 artists" in result.stdout
+    assert "Track limit per artist: 3 (TRACK_LIMIT)" in result.stdout
+
+
+@pytest.mark.skipif(shutil.which("make") is None, reason="make isn't installed")
+def test_make_playlist_passes_the_options_through():
+    # make -n prints the command without running it. TRACK_LIMIT on the command
+    # line beats the value make reads from .env.
+    result = run(
+        "make", "-n", "playlist", "NAME=Test", "LINEUP=x.txt",
+        "TRACK_LIMIT=7", "DRY_RUN=1", "RESUME=1",
+    )
+    assert result.returncode == 0, result.stderr
+    assert (
+        'TRACK_LIMIT="7" uv run playlist.py --playlist "Test" --lineup "x.txt" --dry-run --resume'
+        in result.stdout
+    )
+
+
+# Names Tesseract reads reliably from the sample poster today. If an upgrade
+# changes how one reads, that's a signal for OCR tuning, not necessarily a bug:
+# re-record the fixture (make test UPDATE_FIXTURES=1) and update this list.
+KNOWN_NAMES = ["AIDEN", "EVISSIMAX", "NICO MORENO", "ONLYNUMBERS", "SARA LANDRY", "UEBERREST"]
+
+
+@pytest.mark.skipif(not tesseract_installed(), reason="Tesseract isn't installed")
+def test_real_ocr_on_the_sample(tmp_path):
+    output = tmp_path / "lineup.txt"
+    result = run(sys.executable, "ocr.py", str(SAMPLE_IMAGE), "--no-review", "--output", str(output))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    text = output.read_text()
+    for name in KNOWN_NAMES:
+        assert name in text
