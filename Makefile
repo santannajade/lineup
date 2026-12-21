@@ -3,6 +3,8 @@
 # Pick up SPOTIFY_CACHE_PATH (and the rest) from .env when it exists.
 -include .env
 SPOTIFY_CACHE_PATH ?= .cache
+# For make help: the track limit from .env, or the script's default.
+TRACK_LIMIT_NOW = $(if $(TRACK_LIMIT),the $(TRACK_LIMIT) set in .env,the default 3)
 
 .DEFAULT_GOAL := help
 .PHONY: help install ocr review playlist clean
@@ -13,7 +15,7 @@ help:
 	@echo "make review LINEUP=x.txt                  Review and correct an existing lineup file"
 	@echo "make playlist NAME=\"...\" LINEUP=x.txt     Create or update a Spotify playlist from a lineup file"
 	@echo "    add DRY_RUN=1                         ...or only list what it would do, with no Spotify requests"
-	@echo "    add TRACK_LIMIT=5                     ...tracks per artist, overriding TRACK_LIMIT in .env"
+	@echo "    add TRACK_LIMIT=N                     ...tracks per artist, instead of $(TRACK_LIMIT_NOW)"
 	@echo "    add RESUME=1 or DISCARD=1             ...answer the resume prompt for an interrupted run in advance"
 	@echo "make clean                                Remove .venv, Python caches, the saved Spotify login and interrupted runs"
 
