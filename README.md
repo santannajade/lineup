@@ -176,7 +176,7 @@ git diff tests/fixtures
 | `ocr.py`, `review.py`, `playlist.py` | One script per step (`make ocr`, `make review`, `make playlist`). |
 | `split_guess.py` | Guesses where names split on an OCR line, for the review step. |
 | `run_state.py` | Saves the progress of a playlist run to `.runs/`, so it can resume. |
-| `samples/` | The sample poster and its reviewed lineup (`fresh_start_2027`), plus three harder posters kept for OCR tuning. |
+| `samples/` | The sample poster and its reviewed lineup (`fresh_start_2027`), a 3-artist lineup for quick real playlist runs (`small_lineup.txt`), and three harder posters kept for OCR tuning. |
 | `tests/` | The test suite (`make test`) and the recorded OCR output it uses (`tests/fixtures/`). |
 
 ## Configuration
