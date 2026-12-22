@@ -22,7 +22,7 @@ from statistics import median
 # poster; separate names about 1.25x. 0.7 splits comfortably between the two.
 GAP_RATIO = 0.7
 
-SEPARATOR_WORDS = {"b2b", "528"}
+SEPARATOR_WORDS = frozenset({"b2b", "528"})
 
 
 @dataclass(frozen=True)

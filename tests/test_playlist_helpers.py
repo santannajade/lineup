@@ -74,9 +74,8 @@ def test_the_pacing_countdown_names_the_next_step(monkeypatch, capsys):
     monkeypatch.setattr(playlist.time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(playlist.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
     monkeypatch.setattr(playlist.sys.stdout, "isatty", lambda: True)
-    monkeypatch.setattr(playlist, "current_step", "searching for Post Malone")
 
-    playlist.wait_with_countdown(2)
+    playlist.wait_with_countdown(2, "searching for Post Malone")
 
     out = capsys.readouterr().out
     assert "(pacing: searching for Post Malone in 2s)" in out
@@ -87,9 +86,23 @@ def test_the_pacing_countdown_names_the_next_step(monkeypatch, capsys):
 def test_without_a_terminal_the_wait_is_silent(monkeypatch, capsys):
     waited = []
     monkeypatch.setattr(playlist.time, "sleep", waited.append)
-    playlist.wait_with_countdown(5)
+    playlist.wait_with_countdown(5, "searching for Post Malone")
     assert waited == [5]
     assert capsys.readouterr().out == ""
+
+
+def test_a_runs_pacing_wait_names_its_current_step(monkeypatch, capsys, tmp_path, run_inputs):
+    clock = [0.0]
+    monkeypatch.setattr(playlist.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(playlist.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    monkeypatch.setattr(playlist.sys.stdout, "isatty", lambda: True)
+    run = playlist.PlaylistRun(RunState(tmp_path / "s.json", run_inputs), playlist.load_config())
+    assert run.current_step == "starting"  # what errors name before the first step
+
+    run.set_step("listing singles for Alpha")
+    run.wait(1)
+
+    assert "(pacing: listing singles for Alpha in 1s)" in capsys.readouterr().out
 
 
 # --- check_description (DESCRIPTION) ---------------------------------------

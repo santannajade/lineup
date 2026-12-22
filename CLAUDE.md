@@ -13,6 +13,12 @@ See README.md for what this does, setup, the make commands and configuration.
 
 ## Architecture and structure
 
+- No module-level mutable state. State that changes during a run lives on an object, such as
+  `PlaylistRun`.
+- No hidden shared state between scripts or modules: pass a function what it needs (or inject
+  it, like `PacedSession`'s `wait`), rather than having it read another module's globals.
+- A helper used by more than one script or module goes into a shared module in `modules/`,
+  never into one of the scripts.
 - Raise `LineupError` (from `modules/errors.py`) instead of calling `sys.exit`. Only a script's
   `main()` exits, using the exit codes in `modules/errors.py`.
 - Structured data that's passed around or saved (settings, run inputs) is a dataclass, not a

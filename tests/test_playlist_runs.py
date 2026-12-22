@@ -303,6 +303,7 @@ def test_a_429_saves_progress_and_exits_75(harness):
     last = operations[-1]
     assert last["op"] == "rate_limited"
     assert last["retry_after_seconds"] == 3600 and last["not_before"]
+    assert last["request"] == "searching for Beta"  # request 8, the step it stopped on
     assert sum(op["op"] == "search" for op in operations) == 1  # the failed request isn't logged
     assert harness.marker.exists()
 
@@ -357,6 +358,8 @@ def test_a_429_on_the_first_request_saves_the_inputs(harness):
     )
     assert code == errors.EXIT_RATE_LIMITED, out
     assert [op["op"] for op in harness.saved()["operations"]] == ["rate_limited"]
+    assert harness.saved()["operations"][0]["request"] == "signing in"
+    assert "while signing in" in out
 
 
 def test_a_429_at_the_add_step_resumes_with_only_the_add(harness, expected_tracks):
