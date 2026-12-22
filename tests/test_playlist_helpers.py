@@ -90,3 +90,25 @@ def test_without_a_terminal_the_wait_is_silent(monkeypatch, capsys):
     playlist.wait_with_countdown(5)
     assert waited == [5]
     assert capsys.readouterr().out == ""
+
+
+# --- check_description (DESCRIPTION) ---------------------------------------
+
+@pytest.mark.parametrize("text", [
+    "Fresh Start 2027",
+    "Day 1 & 2: Beyoncé, Sigur Rós (live!) - fan's picks #1 / 2+3?",
+    "a" * playlist.DESCRIPTION_MAX_LENGTH,
+])
+def test_allowed_descriptions(text):
+    playlist.check_description(text)
+
+
+def test_a_description_over_the_limit():
+    with pytest.raises(ValueError, match="301 characters; the limit is 300"):
+        playlist.check_description("a" * 301)
+
+
+@pytest.mark.parametrize("char", ['"', "`", "$", "\\", "<", ";", "\n"])
+def test_characters_that_arent_allowed(char):
+    with pytest.raises(ValueError, match="aren't allowed"):
+        playlist.check_description(f"Fresh {char} Start")

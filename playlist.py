@@ -173,7 +173,8 @@ def parse_arguments():
     parser.add_argument(
         "--description",
         help=(
-            "Description for a new playlist. "
+            "Description for a new playlist: up to 300 characters of letters, "
+            "digits, spaces and .,-_'!?&():/+#. "
             "Default: 'Generated from <lineup file name>'."
         )
     )
@@ -327,6 +328,13 @@ MARKET = "US"
 
 # Spotify accepts at most 100 tracks per "add items to playlist" request.
 ADD_BATCH_SIZE = 100
+
+# DESCRIPTION: assumed Spotify limit (not verified against the API), and the
+# characters allowed besides letters and digits (any language) and spaces.
+# Quotes, backticks, $ and backslashes are left out: the shell or make change
+# them on the way in.
+DESCRIPTION_MAX_LENGTH = 300
+DESCRIPTION_PUNCTUATION = ".,-_'!?&():/+#"
 
 # Spotify's limit for a playlist cover: a Base64-encoded JPEG of at most 256 KB.
 COVER_MAX_BYTES = 256 * 1000
@@ -1047,6 +1055,23 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
     print("\nNo requests were sent. Run again without --dry-run to do this for real.")
 
 
+def check_description(text):
+    """Raise ValueError with a readable message if --description can't be used."""
+
+    if len(text) > DESCRIPTION_MAX_LENGTH:
+        raise ValueError(
+            f"the description is {len(text)} characters; the limit is {DESCRIPTION_MAX_LENGTH}"
+        )
+    bad = sorted({c for c in text
+                  if not (c.isalnum() or c == " " or c in DESCRIPTION_PUNCTUATION)})
+    if bad:
+        shown = " ".join(repr(c) for c in bad)
+        raise ValueError(
+            f"the description has characters that aren't allowed: {shown}. "
+            f"Use letters, digits, spaces and {DESCRIPTION_PUNCTUATION}"
+        )
+
+
 def default_description(lineup_file):
     return f"Generated from {lineup_file.name}"
 
@@ -1184,7 +1209,14 @@ def main():
         print("Error: No artist names found in file.")
         sys.exit(EXIT_ERROR)
 
-    # Check the photo now, before any request, rather than at the end of the run.
+    # Check the description and photo now, before any request.
+    if args.description is not None:
+        try:
+            check_description(args.description)
+        except ValueError as e:
+            print(f"Error: {e}.")
+            sys.exit(EXIT_ERROR)
+
     if args.photo is not None:
         try:
             prepare_cover(args.photo)

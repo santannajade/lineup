@@ -526,3 +526,12 @@ def test_a_photo_removed_before_resuming_warns_and_finishes(harness, photo):
     assert code == 0, out
     assert "the cover wasn't set: photo not found" in out
     assert "cover" not in resumed.calls
+
+
+def test_a_bad_description_stops_before_any_request(harness):
+    fake = FakeSpotify()
+    code, out = harness.run(fake, ["--description", 'Fresh "Start"'])
+    assert code == playlist.EXIT_ERROR, out
+    assert "aren't allowed" in out
+    assert fake.request_count == 0
+    assert not harness.state_path.exists()

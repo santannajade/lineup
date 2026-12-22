@@ -136,7 +136,7 @@ Options:
 | `DRY_RUN=1` | `--dry-run` | List what a run would do and estimate how long it takes. Doesn't sign in or send anything. |
 | `TRACK_LIMIT=N` | (env var) | Tracks per artist for this run, overriding `TRACK_LIMIT` in `.env`. |
 | `PHOTO=path` | `--photo PATH` | Cover image for a new playlist. Default: none (Spotify makes one). |
-| `DESCRIPTION="..."` | `--description TEXT` | Description for a new playlist. Default: "Generated from <lineup file>". |
+| `DESCRIPTION="..."` | `--description TEXT` | Description for a new playlist: up to 300 characters of letters, digits, spaces and `.,-_'!?&():/+#`. Default: "Generated from <lineup file>". |
 | `RESUME=1` | `--resume` | Resume an interrupted run without asking. |
 | `DISCARD=1` | `--discard` | Discard an interrupted run without asking and start fresh. |
 

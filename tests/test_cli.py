@@ -68,7 +68,25 @@ def test_make_playlist_passes_photo_and_description_through():
         "PHOTO=poster.jpg", "DESCRIPTION=Fresh Start 2027",
     )
     assert result.returncode == 0, result.stderr
-    assert '--photo "poster.jpg" --description "Fresh Start 2027"' in squeeze(result.stdout)
+    # The description goes through the environment, so the shell never re-reads it.
+    assert '--photo "poster.jpg" --description "$DESCRIPTION"' in squeeze(result.stdout)
+
+
+@pytest.mark.skipif(shutil.which("make") is None, reason="make isn't installed")
+@pytest.mark.parametrize("description, expected", [
+    ("Fresh Start 2027: Day 1 & 2 (Beyoncé)",
+     '"Fresh Start 2027: Day 1 & 2 (Beyoncé)" (DESCRIPTION'),
+    ('Fresh "Start"', "characters that aren't allowed: '\"'"),
+    ("Run `echo hi`", "characters that aren't allowed: '`'"),
+])
+def test_make_playlist_delivers_the_description_as_typed(description, expected):
+    # A dry run: no Spotify requests. Quotes reach the script intact (and are
+    # refused there) instead of being dropped or run by the shell.
+    result = run(
+        "make", "playlist", "NAME=Test", "LINEUP=samples/small_lineup.txt",
+        f"DESCRIPTION={description}", "DRY_RUN=1",
+    )
+    assert expected in result.stdout, result.stdout + result.stderr
 
 
 # Names Tesseract reads reliably from the sample poster today. If an upgrade
