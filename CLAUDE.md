@@ -10,3 +10,8 @@ See README.md for what this does, setup, the make commands and configuration.
 - Don't start a real playlist run as a check: it's slow (one Spotify request every 30s by
   default) and changes your Spotify account.
 - Never print `.env` values or read `.cache` (the Spotify login token).
+
+## Architecture and structure
+
+- Raise `LineupError` (from `modules/errors.py`) instead of calling `sys.exit`. Only a script's
+  `main()` exits, using the exit codes in `modules/errors.py`.

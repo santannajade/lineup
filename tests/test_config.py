@@ -3,6 +3,7 @@
 import pytest
 
 import playlist
+from modules.errors import EXIT_ERROR, LineupError
 
 
 def test_settings_are_read_from_the_environment(monkeypatch):
@@ -36,36 +37,36 @@ def test_relative_cache_path_resolves_from_the_repo_root(monkeypatch):
     assert playlist.load_config().cache_path == playlist.SCRIPT_DIR / "logins/spotify"
 
 
-def exits_with_error(capsys):
-    """Run load_config, expect exit code 1, and return what it printed."""
-    with pytest.raises(SystemExit) as exit_info:
+def config_error():
+    """Run load_config, expect a LineupError with exit code 1, and return its message."""
+    with pytest.raises(LineupError) as error_info:
         playlist.load_config()
-    assert exit_info.value.code == playlist.EXIT_ERROR
-    return capsys.readouterr().out
+    assert error_info.value.exit_code == EXIT_ERROR
+    return error_info.value.message
 
 
 @pytest.mark.parametrize("value", ["0", "-1", "abc", "2.5", ""])
-def test_track_limit_must_be_a_positive_whole_number(monkeypatch, capsys, value):
+def test_track_limit_must_be_a_positive_whole_number(monkeypatch, value):
     monkeypatch.setenv("TRACK_LIMIT", value)
-    assert "TRACK_LIMIT must be a positive whole number" in exits_with_error(capsys)
+    assert "TRACK_LIMIT must be a positive whole number" in config_error()
 
 
 @pytest.mark.parametrize("value", ["-1", "abc", "inf", "nan"])
-def test_request_interval_must_be_zero_or_more_seconds(monkeypatch, capsys, value):
+def test_request_interval_must_be_zero_or_more_seconds(monkeypatch, value):
     monkeypatch.setenv("SPOTIFY_REQUEST_INTERVAL_SECONDS", value)
-    assert "SPOTIFY_REQUEST_INTERVAL_SECONDS must be" in exits_with_error(capsys)
+    assert "SPOTIFY_REQUEST_INTERVAL_SECONDS must be" in config_error()
 
 
 @pytest.mark.parametrize("value", ["2", "yes", "true"])
-def test_keep_awake_must_be_0_or_1(monkeypatch, capsys, value):
+def test_keep_awake_must_be_0_or_1(monkeypatch, value):
     monkeypatch.setenv("KEEP_AWAKE", value)
-    assert "KEEP_AWAKE must be 1 (on) or 0 (off)" in exits_with_error(capsys)
+    assert "KEEP_AWAKE must be 1 (on) or 0 (off)" in config_error()
 
 
 @pytest.mark.parametrize("value", ["SPOTIFY_CLIENT_ID", ""])
-def test_client_id_is_required_for_a_real_run(monkeypatch, capsys, value):
+def test_client_id_is_required_for_a_real_run(monkeypatch, value):
     monkeypatch.setenv("SPOTIFY_CLIENT_ID", value)
-    assert "SPOTIFY_CLIENT_ID is not set" in exits_with_error(capsys)
+    assert "SPOTIFY_CLIENT_ID is not set" in config_error()
 
 
 def test_dry_run_allows_the_placeholder_client_id(monkeypatch):

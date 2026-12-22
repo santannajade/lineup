@@ -18,6 +18,7 @@ from spotipy.cache_handler import CacheFileHandler
 from spotipy.oauth2 import SpotifyOauthError, SpotifyPKCE
 from urllib3.util.retry import Retry
 
+from modules.errors import EXIT_CANCELLED, LineupError, RateLimited
 from run_state import (
     RunState,
     StateFileError,
@@ -35,11 +36,6 @@ RUNS_DIR = SCRIPT_DIR / ".runs"
 # The wait Spotify asked for after a 429. It applies to every run, so it's kept
 # apart from the per-lineup-file state.
 RATE_LIMIT_MARKER = RUNS_DIR / ".rate_limited_until"
-
-# Exit codes: 0 done, 1 error, 75 rate limited (try again later), 130 Ctrl-C.
-EXIT_ERROR = 1
-EXIT_RATE_LIMITED = 75
-EXIT_CANCELLED = 130
 
 # Defaults for every setting. .env.example mirrors these values.
 DEFAULT_CLIENT_ID = "SPOTIFY_CLIENT_ID"  # placeholder; must be replaced in .env
@@ -75,12 +71,11 @@ def load_config(require_client_id=True):
 
     client_id = os.getenv("SPOTIFY_CLIENT_ID", DEFAULT_CLIENT_ID).strip()
     if require_client_id and not client_id_is_set(client_id):
-        print(
+        raise LineupError(
             "Error: SPOTIFY_CLIENT_ID is not set.\n"
             f"Add your Spotify app's client ID to {SCRIPT_DIR / '.env'}\n"
             "(create an app at https://developer.spotify.com/dashboard)."
         )
-        sys.exit(EXIT_ERROR)
 
     redirect_uri = os.getenv("SPOTIFY_REDIRECT_URI", DEFAULT_REDIRECT_URI).strip()
 
@@ -98,11 +93,10 @@ def load_config(require_client_id=True):
     except ValueError:
         track_limit_per_artist = 0
     if track_limit_per_artist < 1:
-        print(
+        raise LineupError(
             f"Error: TRACK_LIMIT must be a positive whole number, "
             f"got '{raw_limit}'."
         )
-        sys.exit(EXIT_ERROR)
 
     raw_interval = os.getenv(
         "SPOTIFY_REQUEST_INTERVAL_SECONDS", str(DEFAULT_REQUEST_INTERVAL_SECONDS)
@@ -112,16 +106,14 @@ def load_config(require_client_id=True):
     except ValueError:
         request_interval_seconds = -1
     if not 0 <= request_interval_seconds < float("inf"):
-        print(
+        raise LineupError(
             "Error: SPOTIFY_REQUEST_INTERVAL_SECONDS must be a number of seconds, "
             f"0 or more, got '{raw_interval}'."
         )
-        sys.exit(EXIT_ERROR)
 
     raw_keep_awake = os.getenv("KEEP_AWAKE", DEFAULT_KEEP_AWAKE).strip()
     if raw_keep_awake not in ("0", "1"):
-        print(f"Error: KEEP_AWAKE must be 1 (on) or 0 (off), got '{raw_keep_awake}'.")
-        sys.exit(EXIT_ERROR)
+        raise LineupError(f"Error: KEEP_AWAKE must be 1 (on) or 0 (off), got '{raw_keep_awake}'.")
 
     return Config(
         client_id=client_id,
@@ -422,15 +414,15 @@ def set_step(text):
     current_step = text
 
 
-def exit_playlist_refused(playlist):
+def playlist_refused(playlist):
     """
-    Stop before any artist lookups: the playlist with this name belongs to
-    someone else, and Spotify only lets you add tracks to your own playlists,
-    so it would refuse at the very end of the run.
+    The error that stops a run before any artist lookups: the playlist with
+    this name belongs to someone else, and Spotify only lets you add tracks to
+    your own playlists, so it would refuse at the very end of the run.
     """
 
     owner = playlist["owner"].get("display_name") or playlist["owner"]["id"]
-    print(
+    return LineupError(
         f'\nError: the playlist "{playlist["name"]}" belongs to {owner}, not you '
         "(you follow it).\n"
         "Spotify only lets you add tracks to your own playlists. Instead, run again\n"
@@ -438,7 +430,6 @@ def exit_playlist_refused(playlist):
         f"Playlist: {playlist['external_urls']['spotify']}\n"
         "Nothing was changed, and no artists were looked up."
     )
-    sys.exit(EXIT_ERROR)
 
 
 def get_or_create_playlist(sp, user_id, playlist_name, description=""):
@@ -463,7 +454,7 @@ def get_or_create_playlist(sp, user_id, playlist_name, description=""):
             if playlist["name"].strip().casefold() == playlist_name.strip().casefold():
                 print(f"Found existing playlist: {playlist['name']}")
                 if playlist["owner"]["id"] != user_id:
-                    exit_playlist_refused(playlist)
+                    raise playlist_refused(playlist)
                 return playlist, False
 
         # Fetch the next page, if one exists.
@@ -867,8 +858,7 @@ def ask_resume(state, args, config):
         try:
             answer = input("Resume? (y/n) ").strip().casefold()
         except EOFError:
-            print("\nNo answer. Nothing was changed.")
-            sys.exit(EXIT_ERROR)
+            raise LineupError("\nNo answer. Nothing was changed.") from None
         if answer in ("y", "yes"):
             return True
         if answer in ("n", "no"):
@@ -893,15 +883,14 @@ def check_rate_limit_wait(dry_run):
         return not_before
 
     left = format_duration((not_before - datetime.now()).total_seconds())
-    print(
+    raise RateLimited(
         f"\nSpotify asked to wait until {format_time(not_before)} (another {left}).\n"
         "Run again after that. Nothing was sent."
     )
-    sys.exit(EXIT_RATE_LIMITED)
 
 
 def handle_rate_limit(state, error):
-    """Log the 429 and the wait Spotify asked for, then exit (no waiting here)."""
+    """Log the 429 and the wait Spotify asked for, then stop (no waiting here)."""
 
     raw = error.headers.get("Retry-After")
     try:
@@ -925,16 +914,16 @@ def handle_rate_limit(state, error):
         write_rate_limit(RATE_LIMIT_MARKER, not_before)
 
     saved = display_path(state.path)
-    print(f"\n\nSpotify rate limit reached (429) while {current_step}.")
+    lines = [f"\n\nSpotify rate limit reached (429) while {current_step}."]
     if not_before:
-        print(f"Spotify asked to wait {format_duration(retry_after)} "
-              f"(until {format_time(not_before)}). Progress saved to {saved}.")
-        print(f"Run the same command again after {format_time(not_before)} to resume.")
+        lines.append(f"Spotify asked to wait {format_duration(retry_after)} "
+                     f"(until {format_time(not_before)}). Progress saved to {saved}.")
+        lines.append(f"Run the same command again after {format_time(not_before)} to resume.")
     else:
-        print(f"Progress saved to {saved}. Run the same command again later to resume.")
-    print(f"Time so far: {describe_elapsed(state)}.")
-    print("If this keeps happening, raise SPOTIFY_REQUEST_INTERVAL_SECONDS in .env.")
-    sys.exit(EXIT_RATE_LIMITED)
+        lines.append(f"Progress saved to {saved}. Run the same command again later to resume.")
+    lines.append(f"Time so far: {describe_elapsed(state)}.")
+    lines.append("If this keeps happening, raise SPOTIFY_REQUEST_INTERVAL_SECONDS in .env.")
+    raise RateLimited("\n".join(lines))
 
 
 def progress_note(state):
@@ -1082,8 +1071,9 @@ def load_saved_state(path):
     try:
         return RunState.load(path)
     except StateFileError as e:
-        print(f"Error: {e}.\nDelete {display_path(path)} to start over, then run again.")
-        sys.exit(EXIT_ERROR)
+        raise LineupError(
+            f"Error: {e}.\nDelete {display_path(path)} to start over, then run again."
+        ) from e
 
 
 def run(state, config):
@@ -1148,17 +1138,18 @@ def run(state, config):
 
         cover_step(sp, state, playlist)
 
+    except LineupError:
+        raise
     except KeyboardInterrupt:
-        print(f"\n\nCancelled. {progress_note(state)}")
-        sys.exit(EXIT_CANCELLED)
+        raise LineupError(f"\n\nCancelled. {progress_note(state)}", EXIT_CANCELLED) from None
     except spotipy.SpotifyException as e:
         if is_rate_limit(e):
             handle_rate_limit(state, e)
-        print(f"\n\nSpotify error while {current_step}: {e}\n{progress_note(state)}")
-        sys.exit(EXIT_ERROR)
+        raise LineupError(
+            f"\n\nSpotify error while {current_step}: {e}\n{progress_note(state)}"
+        ) from e
     except (requests.exceptions.RequestException, SpotifyOauthError) as e:
-        print(f"\n\nError while {current_step}: {e}\n{progress_note(state)}")
-        sys.exit(EXIT_ERROR)
+        raise LineupError(f"\n\nError while {current_step}: {e}\n{progress_note(state)}") from e
     except Exception:
         print(f"\n\nUnexpected error while {current_step}. {progress_note(state)}\n")
         raise
@@ -1189,14 +1180,14 @@ def run(state, config):
     print(f"\nPlaylist URL: {playlist['url']}")
 
 
-def main():
-    args = parse_arguments()
+def run_command(args):
+    """Everything main() does for the parsed arguments; raises LineupError to stop."""
+
     config = load_config(require_client_id=not args.dry_run)
 
     # Validate lineup file
     if not args.lineup.exists() or not args.lineup.is_file():
-        print(f"Error: Lineup file not found: {args.lineup}")
-        sys.exit(EXIT_ERROR)
+        raise LineupError(f"Error: Lineup file not found: {args.lineup}")
 
     # Read artist names (one per line)
     artists = [
@@ -1206,23 +1197,20 @@ def main():
     ]
 
     if not artists:
-        print("Error: No artist names found in file.")
-        sys.exit(EXIT_ERROR)
+        raise LineupError("Error: No artist names found in file.")
 
     # Check the description and photo now, before any request.
     if args.description is not None:
         try:
             check_description(args.description)
         except ValueError as e:
-            print(f"Error: {e}.")
-            sys.exit(EXIT_ERROR)
+            raise LineupError(f"Error: {e}.") from e
 
     if args.photo is not None:
         try:
             prepare_cover(args.photo)
         except ValueError as e:
-            print(f"Error: {e}.")
-            sys.exit(EXIT_ERROR)
+            raise LineupError(f"Error: {e}.") from e
 
     print(f"\nLoaded {len(artists)} artists from {args.lineup}")
     print(f"Tracks per artist: up to {config.track_limit_per_artist}")
@@ -1261,6 +1249,17 @@ def main():
         })
 
     run(state, config)
+
+
+def main():
+    """Run the command; a LineupError prints its message and exits with its code."""
+
+    args = parse_arguments()
+    try:
+        run_command(args)
+    except LineupError as e:
+        print(e.message)
+        sys.exit(e.exit_code)
 
 
 if __name__ == "__main__":
