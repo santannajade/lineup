@@ -37,7 +37,7 @@ from modules.run_state import (
 from modules.spotify_client import ADD_BATCH_SIZE, MARKET, PLAYLISTS_PAGE_SIZE
 
 
-def parse_arguments() -> argparse.Namespace:
+def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Create a Spotify playlist from a list of artists."
     )
@@ -95,7 +95,7 @@ def parse_arguments() -> argparse.Namespace:
         help="If this lineup file has an interrupted run, discard it without asking."
     )
 
-    return parser.parse_args()
+    return parser.parse_args(argv)  # None reads sys.argv
 
 
 # DESCRIPTION: assumed Spotify limit (not verified against the API), and the
@@ -437,10 +437,10 @@ def run_command(args: argparse.Namespace) -> None:
     PlaylistRun(state, config).run()
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     """Run the command; a LineupError prints its message and exits with its code."""
 
-    args = parse_arguments()
+    args = parse_arguments(argv)
     try:
         run_command(args)
     except LineupError as e:

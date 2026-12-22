@@ -35,6 +35,15 @@ def test_help(script):
     assert result.stdout.startswith("usage:")
 
 
+@pytest.mark.parametrize("script", ["ocr.py", "review.py", "playlist.py"])
+def test_no_arguments_is_a_usage_error(script):
+    # main(argv=None) still reads the real command line.
+    result = run(sys.executable, script)
+    assert result.returncode == 2
+    assert result.stderr.startswith("usage:")
+    assert "the following arguments are required" in result.stderr
+
+
 def test_resume_and_discard_cant_be_used_together():
     result = run(
         sys.executable, "playlist.py", "--playlist", "Test", "--lineup", str(SAMPLE_LINEUP),

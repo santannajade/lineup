@@ -37,6 +37,8 @@ See README.md for what this does, setup, the make commands and configuration.
 
 - Every function in the scripts and `modules/` has type hints. Run `make lint` (ruff and mypy)
   alongside `make test`; both must pass.
+- Each script's `main()` takes `argv=None` and passes it to argparse, so tests call
+  `main([...])` instead of patching `sys.argv`.
 - Declare every package the code imports directly in pyproject.toml, even when another
   dependency already installs it (like `requests` through spotipy). Its minimum version is the
   oldest one our code works with, usually the floor of the package that brings it in. Exact

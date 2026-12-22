@@ -5,7 +5,6 @@ that returns the recorded output for the sample poster
 without Tesseract. They test our code around OCR, not OCR accuracy.
 """
 
-import sys
 
 import pytesseract
 import pytest
@@ -38,14 +37,13 @@ def tesseract_raises(monkeypatch, error):
 
 
 @pytest.fixture
-def run_ocr(monkeypatch, capsys):
+def run_ocr(capsys):
     """Run ocr.main() with the given arguments; return (exit code, printed output)."""
 
     def run(*argv):
-        monkeypatch.setattr(sys, "argv", ["ocr.py", *map(str, argv)])
         code = 0
         try:
-            ocr.main()
+            ocr.main([str(arg) for arg in argv])
         except SystemExit as exit_info:
             code = exit_info.code or 0
         return code, capsys.readouterr().out

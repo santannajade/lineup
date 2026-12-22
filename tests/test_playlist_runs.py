@@ -80,14 +80,9 @@ class Harness:
             return answer
 
         self.monkeypatch.setattr("builtins.input", fake_input)
-        self.monkeypatch.setattr(sys, "argv", [
-            "playlist.py", "--playlist", "Test PL",
-            "--lineup", str(lineup or self.lineup), *argv,
-        ])
-
         code = 0
         try:
-            playlist.main()
+            playlist.main(["--playlist", "Test PL", "--lineup", str(lineup or self.lineup), *argv])
         except SystemExit as exit_info:
             code = exit_info.code or 0
         except KeyboardInterrupt:

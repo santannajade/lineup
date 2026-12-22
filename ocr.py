@@ -37,7 +37,7 @@ def group_lines(data: dict[str, list[Any]]) -> list[list[Word]]:
     return list(lines.values())
 
 
-def parse_arguments() -> argparse.Namespace:
+def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Extract text from a music festival poster using Tesseract OCR."
     )
@@ -84,11 +84,11 @@ def parse_arguments() -> argparse.Namespace:
         help="Display word-level OCR confidence scores."
     )
 
-    return parser.parse_args()
+    return parser.parse_args(argv)  # None reads sys.argv
 
 
-def main() -> None:
-    args = parse_arguments()
+def main(argv: list[str] | None = None) -> None:
+    args = parse_arguments(argv)
 
     # Configure Tesseract executable if explicitly provided.
     if args.tesseract:

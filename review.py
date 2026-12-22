@@ -19,7 +19,7 @@ from modules.review_flow import run_review
 from modules.terminal import confirm_overwrite, is_interactive
 
 
-def parse_arguments() -> argparse.Namespace:
+def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Review and correct a lineup file (one artist per line)."
     )
@@ -37,11 +37,11 @@ def parse_arguments() -> argparse.Namespace:
         help="Save to this path instead of overwriting the lineup file."
     )
 
-    return parser.parse_args()
+    return parser.parse_args(argv)  # None reads sys.argv
 
 
-def main() -> None:
-    args = parse_arguments()
+def main(argv: list[str] | None = None) -> None:
+    args = parse_arguments(argv)
 
     if not args.lineup_file.is_file():
         print(f"Error: Lineup file not found: {args.lineup_file}")
