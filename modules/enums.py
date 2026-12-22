@@ -19,3 +19,11 @@ class ArtistResult(StrEnum):
     def is_matched(self):
         """True when the artist was found on Spotify, so its tracks were looked up."""
         return self in (ArtistResult.EXACT, ArtistResult.PICKED)
+
+
+class ResumeChoice(StrEnum):
+    """What to do with an interrupted run: ask, or the answer --resume or --discard gave."""
+
+    ASK = "ask"
+    RESUME = "resume"
+    DISCARD = "discard"

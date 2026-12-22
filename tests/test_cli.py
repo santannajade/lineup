@@ -35,6 +35,15 @@ def test_help(script):
     assert result.stdout.startswith("usage:")
 
 
+def test_resume_and_discard_cant_be_used_together():
+    result = run(
+        sys.executable, "playlist.py", "--playlist", "Test", "--lineup", str(SAMPLE_LINEUP),
+        "--resume", "--discard",
+    )
+    assert result.returncode == 2
+    assert "not allowed with argument --resume" in result.stderr
+
+
 def test_dry_run_on_the_sample():
     result = run(
         sys.executable, "playlist.py",

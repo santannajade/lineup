@@ -1,10 +1,13 @@
 """Small helpers for estimates, durations, release dates, errors, pacing and the description."""
 
+import argparse
+
 import pytest
 import spotipy
 
 import playlist
 from modules import config, estimate, playlist_run, spotify_client
+from modules.enums import ResumeChoice
 from modules.run_state import RunState
 
 
@@ -111,6 +114,19 @@ def test_a_saved_exact_result_still_counts_as_matched(saved_before_run_inputs):
     state = RunState.load(saved_before_run_inputs)
     assert playlist_run.run_progress(state) == (1, 0, "Beta")
     assert playlist_run.describe_result(state.get("done:0")) == "Alpha, 3 tracks"
+
+
+@pytest.mark.parametrize(
+    "resume, discard, choice",
+    [
+        (False, False, ResumeChoice.ASK),
+        (True, False, ResumeChoice.RESUME),
+        (False, True, ResumeChoice.DISCARD),
+    ],
+)
+def test_resume_choice_from_the_flags(resume, discard, choice):
+    args = argparse.Namespace(resume=resume, discard=discard)
+    assert playlist.resume_choice(args) is choice
 
 
 # --- check_description (DESCRIPTION) ---------------------------------------

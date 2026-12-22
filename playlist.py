@@ -11,6 +11,7 @@ from modules.config import (
     load_config,
 )
 from modules.cover import prepare_cover
+from modules.enums import ResumeChoice
 from modules.errors import EXIT_CANCELLED, LineupError, RateLimited
 from modules import estimate
 from modules.estimate import (
@@ -141,27 +142,39 @@ def describe_saved_run(state, interval, artist_file):
     return lines
 
 
-def ask_resume(state, args, config):
+def resume_choice(args):
+    """The answer --resume or --discard gave in advance, or ASK."""
+    if args.resume:
+        return ResumeChoice.RESUME
+    if args.discard:
+        return ResumeChoice.DISCARD
+    return ResumeChoice.ASK
+
+
+def ask_resume(state, choice, lineup_file, playlist_name, interval):
     """
-    Ask whether to resume an interrupted run. Returns True to resume, False to
-    discard it and start fresh. Only y or n is accepted (no default).
+    Ask whether to resume an interrupted run, unless `choice` already says.
+    `lineup_file` and `playlist_name` are what this run was given. Returns
+    True to resume, False to discard it and start fresh. Only y or n is
+    accepted (no default).
     """
 
-    playlist_name = state.inputs.playlist_name
+    saved_name = state.inputs.playlist_name
     print()
-    for line in describe_saved_run(state, config.request_interval_seconds, args.lineup):
+    for line in describe_saved_run(state, interval, lineup_file):
         print(line)
     if state.get(PLAYLIST_KEY) is not None:
-        print(f'Resuming keeps appending songs to the existing playlist "{playlist_name}".')
+        print(f'Resuming keeps appending songs to the existing playlist "{saved_name}".')
     else:
-        print(f'Resuming creates or appends to the playlist "{playlist_name}".')
-    if not same_name(args.playlist, playlist_name):
-        print(f'(You asked for "{args.playlist}": answer n to discard the saved run and start that.)')
+        print(f'Resuming creates or appends to the playlist "{saved_name}".')
+    if not same_name(playlist_name, saved_name):
+        print(f'(You asked for "{playlist_name}": '
+              "answer n to discard the saved run and start that.)")
 
-    if args.resume:
+    if choice == ResumeChoice.RESUME:
         print("Resuming (--resume).")
         return True
-    if args.discard:
+    if choice == ResumeChoice.DISCARD:
         print("Discarding the saved run (--discard).")
         return False
     if not sys.stdin.isatty():
@@ -203,7 +216,8 @@ def check_rate_limit_wait(dry_run):
     )
 
 
-def print_dry_run(args, config, artists, saved_state, rate_limit_until):
+def print_dry_run(playlist_name, lineup_file, description, photo,
+                  config, artists, saved_state, rate_limit_until):
     """
     Describe every operation a real run would perform, with a request
     estimate. Sends nothing to Spotify (it doesn't even sign in), so search
@@ -231,11 +245,11 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
               f"(token saved to {config.cache_path})")
     print(f"  Track limit per artist: {limit} (TRACK_LIMIT)")
     print(f"  Keep awake:             {'on' if config.keep_awake else 'off'} (KEEP_AWAKE)")
-    description = args.description or default_description(args.lineup)
-    print(f'  Description:            "{description}" '
-          f"({'DESCRIPTION' if args.description else 'default'}; new playlist only)")
-    if args.photo:
-        print(f"  Photo:                  {args.photo} (PHOTO; checked; new playlist only)")
+    shown = description or default_description(lineup_file)
+    print(f'  Description:            "{shown}" '
+          f"({'DESCRIPTION' if description else 'default'}; new playlist only)")
+    if photo:
+        print(f"  Photo:                  {photo} (PHOTO; checked; new playlist only)")
     else:
         print("  Photo:                  none (Spotify makes its own cover)")
 
@@ -246,7 +260,7 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
 
     if saved_state is not None:
         print("\nInterrupted run:")
-        for line in describe_saved_run(saved_state, config.request_interval_seconds, args.lineup):
+        for line in describe_saved_run(saved_state, config.request_interval_seconds, lineup_file):
             print(f"  {line}")
         print(f'  A real run would ask to resume it (playlist '
               f'"{saved_state.inputs.playlist_name}"), or discard it and do what follows.')
@@ -257,7 +271,7 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
     # (description, request cost) rows; cost is shown in a right-hand column.
     operations = [
         ("1. Sign in and fetch your Spotify profile", requests_text(estimate.PROFILE)),
-        (f'2. Look for a playlist named "{args.playlist}"',
+        (f'2. Look for a playlist named "{playlist_name}"',
          requests_text(estimate.PLAYLIST_PAGE, f"per {PLAYLISTS_PAGE_SIZE} playlists")),
         ("   If not found, create it (public), with the description above",
          requests_text(estimate.PLAYLIST_CREATE)),
@@ -272,7 +286,7 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
         (f"4. Add up to {max_tracks} tracks, {ADD_BATCH_SIZE} per request",
          requests_text(add_batches(max_tracks))),
     ]
-    if args.photo:
+    if photo:
         operations.append(("5. Set the cover from the photo (new playlist only)",
                            requests_text(estimate.COVER_UPLOAD)))
     column = max(len(text) for text, _ in operations) + 3
@@ -291,7 +305,7 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
         print(f"  Note: listed more than once: {artists[group[0] - 1]} ({numbers}); "
               "each copy is searched separately")
 
-    low, high = request_estimate(len(artists), limit, cover=bool(args.photo))
+    low, high = request_estimate(len(artists), limit, cover=bool(photo))
 
     print("\nEstimated Spotify requests:")
     print(f"  about {low}-{high} if every artist is found "
@@ -395,12 +409,14 @@ def run_command(args):
     saved = load_saved_state(state_path)
 
     if args.dry_run:
-        print_dry_run(args, config, artists, saved, rate_limit_until)
+        print_dry_run(args.playlist, args.lineup, args.description, args.photo,
+                      config, artists, saved, rate_limit_until)
         return
 
     state = None
     if saved is not None:
-        if ask_resume(saved, args, config):
+        if ask_resume(saved, resume_choice(args), args.lineup, args.playlist,
+                      config.request_interval_seconds):
             state = saved
             print(f'\nResuming the run for "{state.inputs.playlist_name}".')
         else:
