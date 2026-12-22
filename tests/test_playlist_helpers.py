@@ -1,10 +1,11 @@
-"""playlist.py: small helpers for estimates, durations, release dates and errors."""
+"""Small helpers for estimates, durations, release dates, errors, pacing and the description."""
 
 import pytest
 import spotipy
 
 import playlist
-from run_state import RunState
+from modules import config, estimate, playlist_run, spotify_client
+from modules.run_state import RunState
 
 
 @pytest.mark.parametrize(
@@ -12,36 +13,36 @@ from run_state import RunState
     [(0, "0s"), (45, "45s"), (59.6, "1m"), (60, "1m"), (90, "1m 30s"), (3840, "1h 4m")],
 )
 def test_format_duration(seconds, text):
-    assert playlist.format_duration(seconds) == text
+    assert estimate.format_duration(seconds) == text
 
 
 def test_describe_elapsed_mentions_sessions_after_a_resume(tmp_path, run_inputs):
     state = RunState(tmp_path / "s.json", run_inputs, elapsed_seconds=8040, sessions=3)
-    assert playlist.describe_elapsed(state) == "2h 14m over 3 sessions"
+    assert estimate.describe_elapsed(state) == "2h 14m over 3 sessions"
 
     first = RunState(tmp_path / "s.json", run_inputs, elapsed_seconds=90, sessions=1)
-    assert playlist.describe_elapsed(first) == "1m 30s"
+    assert estimate.describe_elapsed(first) == "1m 30s"
 
 
 def test_paced_duration_counts_the_gaps_between_requests():
-    assert playlist.paced_duration(1, 30) == 0
-    assert playlist.paced_duration(3, 30) == 60
-    assert playlist.paced_duration(0, 30) == 0
+    assert estimate.paced_duration(1, 30) == 0
+    assert estimate.paced_duration(3, 30) == 60
+    assert estimate.paced_duration(0, 30) == 0
 
 
 def test_request_estimate():
     # 2 artists, 3 tracks each: one add batch.
     # low:  profile + playlist page + 2 * (search, singles, 1 lookup) + 1 batch = 9
     # high: profile + playlist page + create + 2 * (search, singles, 3 lookups) + 1 batch = 14
-    assert playlist.request_estimate(2, 3) == (9, 14)
+    assert estimate.request_estimate(2, 3) == (9, 14)
 
 
 def test_request_estimate_for_a_resumed_run_skips_the_playlist():
-    assert playlist.request_estimate(2, 3, playlist_known=True) == (8, 12)
+    assert estimate.request_estimate(2, 3, playlist_known=True) == (8, 12)
 
 
 def test_request_estimate_adds_a_batch_per_100_tracks():
-    low, high = playlist.request_estimate(40, 3)  # 120 tracks: 2 batches
+    low, high = estimate.request_estimate(40, 3)  # 120 tracks: 2 batches
     assert (low, high) == (1 + 1 + 40 * 3 + 2, 1 + 2 + 40 * 5 + 2)
 
 
@@ -50,32 +51,32 @@ def test_request_estimate_adds_a_batch_per_100_tracks():
     [("2024", (2024, 1, 1)), ("2024-05", (2024, 5, 1)), ("2024-05-17", (2024, 5, 17))],
 )
 def test_release_date_key_handles_each_precision(release_date, key):
-    assert playlist.release_date_key({"release_date": release_date}) == key
+    assert playlist_run.release_date_key({"release_date": release_date}) == key
 
 
 def test_a_429_with_headers_is_a_rate_limit():
     error = spotipy.SpotifyException(429, -1, "rate limited", headers={"Retry-After": "5"})
-    assert playlist.is_rate_limit(error)
+    assert spotify_client.is_rate_limit(error)
 
 
 def test_a_429_without_headers_is_not_a_rate_limit():
     # spotipy reports running out of retries on server errors as a 429 without headers.
-    assert not playlist.is_rate_limit(spotipy.SpotifyException(429, -1, "max retries"))
+    assert not spotify_client.is_rate_limit(spotipy.SpotifyException(429, -1, "max retries"))
 
 
 def test_other_errors_are_not_rate_limits():
-    assert not playlist.is_rate_limit(spotipy.SpotifyException(500, -1, "oops", headers={"a": "b"}))
-    assert not playlist.is_rate_limit(ValueError("nope"))
+    assert not spotify_client.is_rate_limit(spotipy.SpotifyException(500, -1, "oops", headers={"a": "b"}))
+    assert not spotify_client.is_rate_limit(ValueError("nope"))
 
 
 def test_the_pacing_countdown_names_the_next_step(monkeypatch, capsys):
     # In a terminal, the wait shows what the next request is for.
     clock = [0.0]
-    monkeypatch.setattr(playlist.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(playlist.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
-    monkeypatch.setattr(playlist.sys.stdout, "isatty", lambda: True)
+    monkeypatch.setattr(spotify_client.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(spotify_client.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    monkeypatch.setattr(spotify_client.sys.stdout, "isatty", lambda: True)
 
-    playlist.wait_with_countdown(2, "searching for Post Malone")
+    spotify_client.wait_with_countdown(2, "searching for Post Malone")
 
     out = capsys.readouterr().out
     assert "(pacing: searching for Post Malone in 2s)" in out
@@ -85,18 +86,18 @@ def test_the_pacing_countdown_names_the_next_step(monkeypatch, capsys):
 
 def test_without_a_terminal_the_wait_is_silent(monkeypatch, capsys):
     waited = []
-    monkeypatch.setattr(playlist.time, "sleep", waited.append)
-    playlist.wait_with_countdown(5, "searching for Post Malone")
+    monkeypatch.setattr(spotify_client.time, "sleep", waited.append)
+    spotify_client.wait_with_countdown(5, "searching for Post Malone")
     assert waited == [5]
     assert capsys.readouterr().out == ""
 
 
 def test_a_runs_pacing_wait_names_its_current_step(monkeypatch, capsys, tmp_path, run_inputs):
     clock = [0.0]
-    monkeypatch.setattr(playlist.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(playlist.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
-    monkeypatch.setattr(playlist.sys.stdout, "isatty", lambda: True)
-    run = playlist.PlaylistRun(RunState(tmp_path / "s.json", run_inputs), playlist.load_config())
+    monkeypatch.setattr(spotify_client.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(spotify_client.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    monkeypatch.setattr(spotify_client.sys.stdout, "isatty", lambda: True)
+    run = playlist_run.PlaylistRun(RunState(tmp_path / "s.json", run_inputs), config.load_config())
     assert run.current_step == "starting"  # what errors name before the first step
 
     run.set_step("listing singles for Alpha")

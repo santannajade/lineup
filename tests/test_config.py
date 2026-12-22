@@ -1,8 +1,8 @@
-"""playlist.py: reading and checking settings (load_config)."""
+"""modules/config.py: reading and checking settings (load_config)."""
 
 import pytest
 
-import playlist
+from modules.config import REPO_ROOT, client_id_is_set, load_config
 from modules.errors import EXIT_ERROR, LineupError
 
 
@@ -11,7 +11,7 @@ def test_settings_are_read_from_the_environment(monkeypatch):
     monkeypatch.setenv("SPOTIFY_REQUEST_INTERVAL_SECONDS", "2.5")
     monkeypatch.setenv("KEEP_AWAKE", "1")
 
-    config = playlist.load_config()
+    config = load_config()
 
     assert config.track_limit_per_artist == 5
     assert config.request_interval_seconds == 2.5
@@ -23,24 +23,29 @@ def test_defaults_when_settings_are_unset(monkeypatch):
                 "SPOTIFY_REQUEST_INTERVAL_SECONDS", "KEEP_AWAKE"):
         monkeypatch.delenv(key)
 
-    config = playlist.load_config()
+    config = load_config()
 
     assert config.redirect_uri == "http://127.0.0.1:8888"
-    assert config.cache_path == playlist.SCRIPT_DIR / ".cache"
+    assert config.cache_path == REPO_ROOT / ".cache"
     assert config.track_limit_per_artist == 3
     assert config.request_interval_seconds == 30
     assert config.keep_awake is True
 
 
+def test_repo_root_is_the_folder_with_the_makefile():
+    # modules/config.py is one level down; .env, .cache and .runs live at the root.
+    assert (REPO_ROOT / "Makefile").exists()
+
+
 def test_relative_cache_path_resolves_from_the_repo_root(monkeypatch):
     monkeypatch.setenv("SPOTIFY_CACHE_PATH", "logins/spotify")
-    assert playlist.load_config().cache_path == playlist.SCRIPT_DIR / "logins/spotify"
+    assert load_config().cache_path == REPO_ROOT / "logins/spotify"
 
 
 def config_error():
     """Run load_config, expect a LineupError with exit code 1, and return its message."""
     with pytest.raises(LineupError) as error_info:
-        playlist.load_config()
+        load_config()
     assert error_info.value.exit_code == EXIT_ERROR
     return error_info.value.message
 
@@ -71,5 +76,5 @@ def test_client_id_is_required_for_a_real_run(monkeypatch, value):
 
 def test_dry_run_allows_the_placeholder_client_id(monkeypatch):
     monkeypatch.setenv("SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_ID")
-    config = playlist.load_config(require_client_id=False)
-    assert not playlist.client_id_is_set(config.client_id)
+    config = load_config(require_client_id=False)
+    assert not client_id_is_set(config.client_id)

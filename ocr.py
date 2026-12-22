@@ -6,7 +6,7 @@ from pathlib import Path
 import pytesseract
 from PIL import Image, UnidentifiedImageError
 
-from split_guess import Word
+from modules.split_guess import Word
 from review import (
     confirm_overwrite,
     is_interactive,

@@ -13,6 +13,9 @@ See README.md for what this does, setup, the make commands and configuration.
 
 ## Architecture and structure
 
+- `ocr.py`, `review.py` and `playlist.py` at the repo root are the entry scripts that `make`
+  runs. Code they share, and the logic behind them, lives in modules in `modules/`; those
+  modules are imported, never run directly.
 - No module-level mutable state. State that changes during a run lives on an object, such as
   `PlaylistRun`.
 - No hidden shared state between scripts or modules: pass a function what it needs (or inject

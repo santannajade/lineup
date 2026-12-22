@@ -182,8 +182,15 @@ git diff tests/fixtures
 | Path | What it is |
 |---|---|
 | `ocr.py`, `review.py`, `playlist.py` | One script per step (`make ocr`, `make review`, `make playlist`). |
-| `split_guess.py` | Guesses where names split on an OCR line, for the review step. |
-| `run_state.py` | Saves the progress of a playlist run to `.runs/`, so it can resume. |
+| `modules/` | Code the scripts share, imported by them and never run directly. |
+| `modules/config.py` | Reads the settings from `.env` and the environment. |
+| `modules/spotify_client.py` | Signs in to Spotify and paces the requests. |
+| `modules/playlist_run.py` | The steps of a real playlist run. |
+| `modules/run_state.py` | Saves the progress of a playlist run to `.runs/`, so it can resume. |
+| `modules/estimate.py` | Estimates how many requests a run sends and how long it takes. |
+| `modules/cover.py` | Turns `PHOTO` into a playlist cover. |
+| `modules/split_guess.py` | Guesses where names split on an OCR line, for the review step. |
+| `modules/errors.py` | The errors that stop a script, and its exit codes. |
 | `samples/` | The sample poster and its reviewed lineup (`fresh_start_2027`), a 3-artist lineup for quick real playlist runs (`small_lineup.txt`), and three harder posters kept for OCR tuning. |
 | `tests/` | The test suite (`make test`) and the recorded OCR output it uses (`tests/fixtures/`). |
 

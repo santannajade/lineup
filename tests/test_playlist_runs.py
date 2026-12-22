@@ -15,8 +15,7 @@ import requests
 import spotipy
 
 import playlist
-import run_state
-from modules import errors
+from modules import errors, playlist_run, run_state
 from fake_spotify import LINEUP, FakeSpotify
 
 # 4 matched artists (Alpha, Beta, Gamma, Delta) * TRACK_LIMIT 3.
@@ -48,9 +47,11 @@ class Harness:
         self.marker = runs / ".rate_limited_until"
         self.stdin = FakeStdin()
 
+        # Both playlist.py and modules/playlist_run.py read the marker path.
         monkeypatch.setattr(playlist, "RUNS_DIR", runs)
         monkeypatch.setattr(playlist, "RATE_LIMIT_MARKER", self.marker)
-        monkeypatch.setattr(playlist, "start_keep_awake", lambda: True)
+        monkeypatch.setattr(playlist_run, "RATE_LIMIT_MARKER", self.marker)
+        monkeypatch.setattr(playlist_run, "start_keep_awake", lambda: True)
         monkeypatch.setattr(sys, "stdin", self.stdin)
 
     def run(self, fake, argv=(), answers=(), lineup=None):
@@ -60,7 +61,7 @@ class Harness:
         end of input (EOF).
         """
         self.monkeypatch.setattr(
-            playlist, "initialize_spotify",
+            playlist_run, "initialize_spotify",
             # The fake counts its own requests, so it stands in for the session too.
             lambda config, wait: (fake, fake, fake.current_user()["id"]),
         )

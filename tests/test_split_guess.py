@@ -1,6 +1,6 @@
-"""split_guess.py: the best-guess split of one OCR line into artist names."""
+"""modules/split_guess.py: the best-guess split of one OCR line into artist names."""
 
-from split_guess import Word, guess_names, words_from_text
+from modules.split_guess import Word, guess_names, words_from_text
 
 # Words 20px tall: the split threshold is 0.7 * 20 = 14px.
 H = 20

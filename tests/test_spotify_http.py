@@ -1,6 +1,7 @@
 """
-spotipy with playlist.PacedSession, against a local HTTP server standing in for
-the Spotify Web API: real spotipy, real requests and urllib3, no fake client.
+spotipy with PacedSession (modules/spotify_client.py), against a local HTTP
+server standing in for the Spotify Web API: real spotipy, real requests and
+urllib3, no fake client.
 Checks the request playlist.py sends to add tracks, that a 429 reaches the
 script instead of being retried, that server errors are retried, and the pacing
 between requests.
@@ -13,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 import spotipy
 
-import playlist
+from modules import spotify_client
 
 
 class LocalSpotify:
@@ -86,7 +87,7 @@ def paced_client(server, session):
 @pytest.fixture
 def session():
     """No pacing and no retry backoff."""
-    return playlist.PacedSession(interval=0, backoff_factor=0)
+    return spotify_client.PacedSession(interval=0, backoff_factor=0)
 
 
 @pytest.fixture
@@ -119,7 +120,7 @@ def test_a_429_with_retry_after_is_not_retried(server, client):
     assert server.hits("/v1/rl") == 1
     assert error.http_status == 429
     assert error.headers.get("Retry-After") == "3600"
-    assert playlist.is_rate_limit(error)
+    assert spotify_client.is_rate_limit(error)
 
 
 def test_a_503_with_retry_after_is_not_retried(server, client):
@@ -140,7 +141,7 @@ def test_server_errors_are_retried(server, client):
 
 def test_requests_are_paced(server):
     waits = []
-    session = playlist.PacedSession(interval=30, wait=waits.append)
+    session = spotify_client.PacedSession(interval=30, wait=waits.append)
     sp = paced_client(server, session)
 
     sp._get("one")
@@ -156,7 +157,7 @@ def test_requests_are_paced(server):
 def test_a_failed_request_counts_and_paces_the_next_one(server):
     server.responses["/v1/rl"] = [(429, {"Retry-After": "3600"}, {})]
     waits = []
-    session = playlist.PacedSession(interval=30, wait=waits.append)
+    session = spotify_client.PacedSession(interval=30, wait=waits.append)
     sp = paced_client(server, session)
 
     with pytest.raises(spotipy.SpotifyException):
@@ -169,7 +170,7 @@ def test_a_failed_request_counts_and_paces_the_next_one(server):
 
 def test_no_pacing_never_waits(server):
     waits = []
-    session = playlist.PacedSession(interval=0, wait=waits.append)
+    session = spotify_client.PacedSession(interval=0, wait=waits.append)
     sp = paced_client(server, session)
 
     sp._get("one")

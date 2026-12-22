@@ -18,7 +18,7 @@ from pathlib import Path
 # pre-fill a prompt with editable text. prompt_toolkit can (default=...).
 from prompt_toolkit import prompt as toolkit_prompt
 
-from split_guess import guess_names, words_from_text
+from modules.split_guess import guess_names, words_from_text
 
 
 RULE = "=" * 60

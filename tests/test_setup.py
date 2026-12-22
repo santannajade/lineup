@@ -8,16 +8,21 @@ import pytest
 
 
 @pytest.mark.parametrize(
-    "module", ["ocr", "review", "playlist", "run_state", "split_guess"]
+    "module",
+    [
+        "ocr", "review", "playlist", "modules.config", "modules.cover", "modules.errors",
+        "modules.estimate", "modules.playlist_run", "modules.run_state", "modules.spotify_client",
+        "modules.split_guess",
+    ],
 )
 def test_module_imports(module):
     importlib.import_module(module)
 
 
 def test_settings_come_from_the_tests_not_dotenv():
-    import playlist
+    from modules.config import load_config
 
-    config = playlist.load_config()
+    config = load_config()
 
     assert config.client_id == "test-client-id"
     assert config.request_interval_seconds == 0

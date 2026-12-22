@@ -12,7 +12,7 @@ import pytesseract
 
 import ocr
 from ocr_fixture import SAMPLE_IMAGE, load_sample_ocr
-from split_guess import guess_names
+from modules.split_guess import guess_names
 
 SAMPLE_LINE_COUNT = len(ocr.group_lines(load_sample_ocr()))
 

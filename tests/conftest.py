@@ -10,7 +10,7 @@ import pytest
 
 from fake_spotify import LINEUP
 from ocr_fixture import SAMPLE_OCR, record_sample_ocr, tesseract_installed
-from run_state import RunInputs
+from modules.run_state import RunInputs
 
 # Every setting playlist.py reads, set explicitly for each test. Loading .env
 # is also switched off (see isolated_env), so your real .env is never read.
@@ -31,7 +31,7 @@ def isolated_env(monkeypatch, tmp_path):
     your real login is never read or written. monkeypatch undoes all of this
     after each test.
     """
-    monkeypatch.setattr("playlist.load_dotenv", lambda *args, **kwargs: None)
+    monkeypatch.setattr("modules.config.load_dotenv", lambda *args, **kwargs: None)
     for key, value in TEST_ENV.items():
         monkeypatch.setenv(key, value)
     monkeypatch.setenv("SPOTIFY_CACHE_PATH", str(tmp_path / "spotify-cache"))
