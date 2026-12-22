@@ -1,3 +1,15 @@
+"""
+Create or update a Spotify playlist from a lineup file.
+
+Finds each artist on Spotify, collects tracks from their newest singles, then
+adds them all to the playlist. Requests are paced, and progress is saved as the
+run goes, so it can resume after an interruption or a rate limit. --dry-run
+shows what a run would do without sending anything to Spotify.
+
+The run itself lives in modules/playlist_run.py; this script handles the command
+line, the resume prompt and the dry run.
+"""
+
 import argparse
 import sys
 from datetime import datetime
@@ -384,7 +396,6 @@ def run_command(args: argparse.Namespace) -> None:
 
     config = load_config(require_client_id=not args.dry_run)
 
-    # Validate lineup file
     if not args.lineup.exists() or not args.lineup.is_file():
         raise LineupError(f"Error: Lineup file not found: {args.lineup}")
 
@@ -431,7 +442,8 @@ def run_command(args: argparse.Namespace) -> None:
             print(f"Discarded {display_path(state_path)}. Starting fresh.")
 
     if state is None:
-        # A resumed run always uses the inputs saved when it started (Decision D).
+        # Only a fresh run takes its inputs from the command line: a resumed run
+        # always uses the inputs saved when it started.
         state = RunState(state_path, build_inputs(args, config, artists))
 
     PlaylistRun(state, config).run()

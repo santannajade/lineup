@@ -1,3 +1,11 @@
+"""
+Extract a festival lineup from a poster with Tesseract OCR.
+
+Reads the poster's text line by line, then runs the interactive review
+(modules/review_flow.py) so the operator can fix each line before it's saved.
+With --no-review, or without a terminal to ask in, it saves the raw lines
+instead. The saved file has one entry per line, the format playlist.py reads.
+"""
 
 import argparse
 import sys
@@ -91,11 +99,9 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> None:
     args = parse_arguments(argv)
 
-    # Configure Tesseract executable if explicitly provided.
     if args.tesseract:
         pytesseract.pytesseract.tesseract_cmd = args.tesseract
 
-    # Validate image path.
     if not args.image_path.exists():
         print(f"Error: Image not found: {args.image_path}")
         sys.exit(EXIT_ERROR)
@@ -113,7 +119,6 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(EXIT_OK if is_interactive() else EXIT_ERROR)
 
     try:
-        # Load image.
         with Image.open(args.image_path) as image:
             print(f"\nProcessing: {args.image_path}")
             print(f"Image dimensions: {image.size}")
@@ -131,7 +136,6 @@ def main(argv: list[str] | None = None) -> None:
         line_words = group_lines(data)
         lines = [" ".join(word.text for word in words) for words in line_words]
 
-        # Display processed lines
         print()
         print("\n".join(lines))
         print(f"\nTotal lines extracted: {len(lines)}")

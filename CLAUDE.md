@@ -42,6 +42,12 @@ See README.md for what this does, setup, the make commands and configuration.
 - Module constants go at the top of the module, after the imports.
 - Open files and images with `with`, so they're closed (ruff catches plain `open()`, not
   `Image.open()`).
+- Comments and docstrings state the rule or the reason itself. They never point at plans,
+  decisions, reviews or earlier scripts. A date is fine when it records when outside
+  behavior (like Spotify's API) was checked.
+- A comment never repeats what the code beside it already says (a value, a step, a name),
+  and never conflicts with it: a repeated fact drifts out of date when the code changes. Say
+  why the code is the way it is, or leave the comment out.
 - Declare every package the code imports directly in pyproject.toml, even when another
   dependency already installs it (like `requests` through spotipy). Its minimum version is the
   oldest one our code works with, usually the floor of the package that brings it in. Exact

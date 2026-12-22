@@ -1,9 +1,6 @@
 """
 playlist.py end to end against a fake Spotify client: fresh runs, interruptions
 and resuming, the resume prompt, rate limits, errors and playlist checks.
-
-Ported from the throwaway run-state and timer scripts used while building
-resumable runs.
 """
 
 import json

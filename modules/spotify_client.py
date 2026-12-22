@@ -131,7 +131,6 @@ def initialize_spotify(
     `wait(seconds)` does the pacing waits.
     """
 
-    # Initialize OAuth / PKCE authentication.
     # The login token is saved to config.cache_path and reused on later runs.
     auth_manager = SpotifyPKCE(
         client_id=config.client_id,
@@ -140,11 +139,9 @@ def initialize_spotify(
         cache_handler=CacheFileHandler(cache_path=str(config.cache_path))
     )
 
-    # Initialize Spotify client
     session = PacedSession(interval=config.request_interval_seconds, wait=wait)
     sp = spotipy.Spotify(auth_manager=auth_manager, requests_session=session)
 
-    # Verify authentication
     user = sp.current_user()
 
     print(f"Successfully authenticated as: {user['display_name']}")

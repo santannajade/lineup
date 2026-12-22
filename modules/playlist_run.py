@@ -111,7 +111,7 @@ def get_or_create_playlist(
 
     print(f"Looking for playlist: {playlist_name}")
 
-    # Retrieve all playlists belonging to or followed by the user.
+    # These include playlists you follow, hence the owner check on a match.
     playlists = sp.current_user_playlists(limit=PLAYLISTS_PAGE_SIZE)
     checked = 0
 
@@ -130,13 +130,11 @@ def get_or_create_playlist(
             print("  Checked your playlists: you have none")
         checked += count
 
-        # Fetch the next page, if one exists.
         if playlists["next"]:
             playlists = sp.next(playlists)
         else:
             break
 
-    # No matching playlist found. Create one.
     print(f"Playlist not found. Creating: {playlist_name}")
 
     playlist = sp.current_user_playlist_create(
