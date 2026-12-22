@@ -6,14 +6,10 @@ from pathlib import Path
 import pytesseract
 from PIL import Image, UnidentifiedImageError
 
+from modules.lineup_file import print_saved, save_lineup
+from modules.review_flow import run_review
 from modules.split_guess import Word
-from review import (
-    confirm_overwrite,
-    is_interactive,
-    print_saved,
-    run_review,
-    save_lineup,
-)
+from modules.terminal import confirm_overwrite, is_interactive
 
 
 def group_lines(data):

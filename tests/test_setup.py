@@ -11,8 +11,8 @@ import pytest
     "module",
     [
         "ocr", "review", "playlist", "modules.config", "modules.cover", "modules.errors",
-        "modules.estimate", "modules.playlist_run", "modules.run_state", "modules.spotify_client",
-        "modules.split_guess",
+        "modules.estimate", "modules.lineup_file", "modules.playlist_run", "modules.review_flow",
+        "modules.run_state", "modules.spotify_client", "modules.split_guess", "modules.terminal",
     ],
 )
 def test_module_imports(module):

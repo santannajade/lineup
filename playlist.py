@@ -20,6 +20,7 @@ from modules.estimate import (
     format_time,
     request_estimate,
 )
+from modules.lineup_file import duplicate_groups
 from modules.playlist_run import PlaylistRun, display_path, run_progress
 from modules.run_state import (
     PLAYLIST_KEY,
@@ -278,11 +279,7 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
     for index, name in enumerate(artists, start=1):
         print(f"  {index:>{width}}. {name}")
 
-    seen = {}
-    for index, name in enumerate(artists, start=1):
-        seen.setdefault(name.casefold(), []).append(index)
-    duplicates = [group for group in seen.values() if len(group) > 1]
-    for group in duplicates:
+    for group in duplicate_groups(artists):
         numbers = ", ".join(str(n) for n in group)
         print(f"  Note: listed more than once: {artists[group[0] - 1]} ({numbers}); "
               "each copy is searched separately")

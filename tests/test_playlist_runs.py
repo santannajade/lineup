@@ -137,6 +137,20 @@ def test_fresh_run(harness):
     assert not harness.state_path.exists()  # deleted when the run finishes
 
 
+def test_dry_run_notes_names_listed_more_than_once(harness, tmp_path):
+    lineup = tmp_path / "dupes.txt"
+    lineup.write_text("Alpha\nBeta\nalpha\n")
+    code, out = harness.run(FakeSpotify(), ["--dry-run"], lineup=lineup)
+    assert code == 0, out
+    assert "listed more than once: Alpha (1, 3)" in out
+
+
+def test_dry_run_without_duplicates_has_no_note(harness):
+    code, out = harness.run(FakeSpotify(), ["--dry-run"])
+    assert code == 0, out
+    assert "listed more than once" not in out
+
+
 def test_dry_run_sends_nothing_and_saves_nothing(harness):
     fake = FakeSpotify()
     code, out = harness.run(fake, ["--dry-run"])

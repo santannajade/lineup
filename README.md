@@ -189,6 +189,9 @@ git diff tests/fixtures
 | `modules/run_state.py` | Saves the progress of a playlist run to `.runs/`, so it can resume. |
 | `modules/estimate.py` | Estimates how many requests a run sends and how long it takes. |
 | `modules/cover.py` | Turns `PHOTO` into a playlist cover. |
+| `modules/review_flow.py` | The interactive review steps, used by `make ocr` and `make review`. |
+| `modules/lineup_file.py` | Reads and saves lineup files (one artist per line). |
+| `modules/terminal.py` | Asks before overwriting a file, when there's a terminal to ask in. |
 | `modules/split_guess.py` | Guesses where names split on an OCR line, for the review step. |
 | `modules/errors.py` | The errors that stop a script, and its exit codes. |
 | `samples/` | The sample poster and its reviewed lineup (`fresh_start_2027`), a 3-artist lineup for quick real playlist runs (`small_lineup.txt`), and three harder posters kept for OCR tuning. |
