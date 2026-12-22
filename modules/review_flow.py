@@ -46,13 +46,13 @@ def ask(prompt: str, default: str = "") -> str:
     QuitReview if the operator confirms.
     """
 
-    try:
-        return toolkit_prompt(prompt, default=default)
-    except (EOFError, KeyboardInterrupt):
-        print()
-        if confirm_quit():
-            raise QuitReview
-        return ask(prompt, default)
+    while True:
+        try:
+            return toolkit_prompt(prompt, default=default)
+        except (EOFError, KeyboardInterrupt):
+            print()
+            if confirm_quit():
+                raise QuitReview from None
 
 
 def split_names(text: str) -> list[str]:
