@@ -18,6 +18,7 @@ TEST_ENV = {
     "SPOTIFY_CLIENT_ID": "test-client-id",
     "SPOTIFY_REDIRECT_URI": "http://127.0.0.1:8888",
     "TRACK_LIMIT": "3",
+    "MARKET": "US",
     "SPOTIFY_REQUEST_INTERVAL_SECONDS": "0",  # no pacing: tests run instantly
     "KEEP_AWAKE": "0",  # never start caffeinate
 }

@@ -185,13 +185,6 @@ class RunState:
         """The logged entry for `key`, or None if that operation hasn't run yet."""
         return self._by_key.get(key)
 
-    def latest(self, op: str) -> Entry | None:
-        """The most recent entry of type `op`, or None."""
-        for entry in reversed(self.operations):
-            if entry["op"] == op:
-                return entry
-        return None
-
     def record(self, op: str, key: str | None = None, **fields: Any) -> Entry:
         """Append a completed operation to the log and save straight away."""
 

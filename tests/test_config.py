@@ -10,17 +10,19 @@ def test_settings_are_read_from_the_environment(monkeypatch):
     monkeypatch.setenv("TRACK_LIMIT", "5")
     monkeypatch.setenv("SPOTIFY_REQUEST_INTERVAL_SECONDS", "2.5")
     monkeypatch.setenv("KEEP_AWAKE", "1")
+    monkeypatch.setenv("MARKET", " gb ")
 
     config = load_config()
 
     assert config.track_limit_per_artist == 5
     assert config.request_interval_seconds == 2.5
     assert config.keep_awake is True
+    assert config.market == "GB"
 
 
 def test_defaults_when_settings_are_unset(monkeypatch):
     for key in ("SPOTIFY_REDIRECT_URI", "SPOTIFY_CACHE_PATH", "TRACK_LIMIT",
-                "SPOTIFY_REQUEST_INTERVAL_SECONDS", "KEEP_AWAKE"):
+                "SPOTIFY_REQUEST_INTERVAL_SECONDS", "KEEP_AWAKE", "MARKET"):
         monkeypatch.delenv(key)
 
     config = load_config()
@@ -30,6 +32,7 @@ def test_defaults_when_settings_are_unset(monkeypatch):
     assert config.track_limit_per_artist == 3
     assert config.request_interval_seconds == 30
     assert config.keep_awake is True
+    assert config.market == "US"
 
 
 def test_repo_root_is_the_folder_with_the_makefile():
@@ -66,6 +69,12 @@ def test_request_interval_must_be_zero_or_more_seconds(monkeypatch, value):
 def test_keep_awake_must_be_0_or_1(monkeypatch, value):
     monkeypatch.setenv("KEEP_AWAKE", value)
     assert "KEEP_AWAKE must be 1 (on) or 0 (off)" in config_error()
+
+
+@pytest.mark.parametrize("value", ["USA", "U", "1", "U$", "", " ", "ÜS"])
+def test_market_must_be_a_two_letter_country_code(monkeypatch, value):
+    monkeypatch.setenv("MARKET", value)
+    assert "MARKET must be a two-letter country code" in config_error()
 
 
 @pytest.mark.parametrize("value", ["SPOTIFY_CLIENT_ID", ""])

@@ -35,6 +35,9 @@ DEFAULT_REQUEST_INTERVAL_SECONDS = 30
 
 DEFAULT_KEEP_AWAKE = "1"
 
+# Two-letter country code (ISO 3166-1) for search and release availability.
+DEFAULT_MARKET = "US"
+
 
 @dataclass(frozen=True)
 class Config:
@@ -44,6 +47,7 @@ class Config:
     track_limit_per_artist: int
     request_interval_seconds: float
     keep_awake: bool
+    market: str
 
 
 def client_id_is_set(client_id: str) -> bool:
@@ -105,6 +109,13 @@ def load_config(require_client_id: bool = True) -> Config:
     if raw_keep_awake not in ("0", "1"):
         raise LineupError(f"Error: KEEP_AWAKE must be 1 (on) or 0 (off), got '{raw_keep_awake}'.")
 
+    raw_market = os.getenv("MARKET", DEFAULT_MARKET)
+    market = raw_market.strip().upper()
+    if not (len(market) == 2 and market.isascii() and market.isalpha()):
+        raise LineupError(
+            f"Error: MARKET must be a two-letter country code, like US or GB, got '{raw_market}'."
+        )
+
     return Config(
         client_id=client_id,
         redirect_uri=redirect_uri,
@@ -112,4 +123,5 @@ def load_config(require_client_id: bool = True) -> Config:
         track_limit_per_artist=track_limit_per_artist,
         request_interval_seconds=request_interval_seconds,
         keep_awake=raw_keep_awake == "1",
+        market=market,
     )

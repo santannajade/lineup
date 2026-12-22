@@ -41,7 +41,6 @@ from modules.run_state import (
 )
 from modules.spotify_client import (
     ADD_BATCH_SIZE,
-    MARKET,
     PLAYLISTS_PAGE_SIZE,
     SINGLES_PAGE_SIZE,
     PacedSession,
@@ -252,7 +251,7 @@ class PlaylistRun:
                 q=f"artist:{artist_name}",
                 type="artist",
                 limit=10,
-                market=MARKET
+                market=self.state.inputs.market
             )
             candidates = [
                 {"id": c["id"], "name": c["name"]} for c in results["artists"]["items"]
@@ -335,7 +334,7 @@ class PlaylistRun:
                     result = self.sp.artist_albums(
                         artist_id,
                         include_groups="single",
-                        country=MARKET,
+                        country=self.state.inputs.market,
                         limit=SINGLES_PAGE_SIZE
                     )
                 else:
@@ -359,7 +358,7 @@ class PlaylistRun:
                 tracks = self.state.get(single_key)
                 if tracks is None:
                     self.set_step(f"looking up the single \"{single['name']}\" by {artist['name']}")
-                    result = self.sp.album_tracks(single["id"], limit=50, market=MARKET)
+                    result = self.sp.album_tracks(single["id"], limit=50, market=self.state.inputs.market)
                     credited = [
                         {"uri": t["uri"], "name": t["name"]}
                         for t in result["items"]

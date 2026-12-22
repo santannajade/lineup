@@ -141,6 +141,14 @@ def test_dry_run_notes_names_listed_more_than_once(harness, tmp_path):
     assert "listed more than once: Alpha (1, 3)" in out
 
 
+def test_dry_run_shows_the_market(harness, monkeypatch):
+    monkeypatch.setenv("MARKET", "gb")
+    code, out = harness.run(FakeSpotify(), ["--dry-run"])
+    assert code == 0, out
+    assert "Market:                 GB (MARKET)" in out
+    assert 'Search "artist:<name>" (market GB)' in out
+
+
 def test_dry_run_without_duplicates_has_no_note(harness):
     code, out = harness.run(FakeSpotify(), ["--dry-run"])
     assert code == 0, out
@@ -251,6 +259,34 @@ def test_the_timer_counts_running_time_across_sessions(harness, monkeypatch):
 
 
 # --- The resume prompt --------------------------------------------------------
+
+def test_every_lookup_uses_the_market_setting(harness, monkeypatch):
+    monkeypatch.setenv("MARKET", "GB")
+    fake = FakeSpotify()
+    code, out = harness.run(fake, answers=["1"])
+    assert code == 0, out
+    assert {kind for kind, _ in fake.markets} == {"search", "albums", "tracks"}
+    assert {market for _, market in fake.markets} == {"GB"}
+
+
+def test_a_resumed_run_keeps_its_market_and_says_so(harness, monkeypatch):
+    monkeypatch.setenv("MARKET", "GB")
+    harness.interrupt_at(5)
+
+    monkeypatch.setenv("MARKET", "US")
+    resumed = FakeSpotify()
+    code, out = harness.run(resumed, answers=["y", "1"])
+    assert code == 0, out
+    assert "(MARKET is now US, but resuming keeps the saved run's market, GB" in out
+    assert resumed.markets and {market for _, market in resumed.markets} == {"GB"}
+
+
+def test_the_resume_prompt_has_no_market_note_when_it_is_unchanged(harness):
+    harness.interrupt_at(5)
+    code, out = harness.run(FakeSpotify(), answers=["y", "1"])
+    assert code == 0, out
+    assert "MARKET is now" not in out
+
 
 def test_prompt_asks_again_until_y_or_n_and_n_starts_fresh(harness):
     harness.interrupt_at(5)
@@ -541,6 +577,7 @@ def test_a_run_saved_before_run_inputs_resumes(harness, expected_tracks, saved_b
     assert code == 0, out
     assert "search:artist:Alpha" not in resumed.calls  # done in the saved run
     assert resumed.added == expected_tracks
+    assert {market for _, market in resumed.markets} == {"US"}  # the saved run's market
 
 
 def test_a_saved_run_missing_an_input_stops_before_any_request(harness, saved_before_run_inputs):

@@ -135,6 +135,7 @@ Options:
 |---|---|---|
 | `DRY_RUN=1` | `--dry-run` | List what a run would do and estimate how long it takes. Doesn't sign in or send anything. |
 | `TRACK_LIMIT=N` | (env var) | Tracks per artist for this run, overriding `TRACK_LIMIT` in `.env`. |
+| `MARKET=GB` | (env var) | Country whose catalog to search for this run, overriding `MARKET` in `.env`. |
 | `PHOTO=path` | `--photo PATH` | Cover image for a new playlist. Default: none (Spotify makes one). |
 | `DESCRIPTION="..."` | `--description TEXT` | Description for a new playlist: up to 300 characters of letters, digits, spaces and `.,-_'!?&():/+#`. Default: "Generated from <lineup file>". |
 | `RESUME=1` | `--resume` | Resume an interrupted run without asking. |
@@ -217,6 +218,7 @@ variable set in your shell overrides `.env`. Every setting has a default, so onl
 | `SPOTIFY_REDIRECT_URI` | `http://127.0.0.1:8888` | Must match a redirect URI in your app's dashboard exactly. |
 | `SPOTIFY_CACHE_PATH` | `.cache` | Where the Spotify login is saved. Relative paths are from the repo root. |
 | `TRACK_LIMIT` | `3` | Max tracks per artist, from their newest singles. |
+| `MARKET` | `US` | Two-letter country code whose Spotify catalog is searched (artists, singles, tracks). A resumed run keeps the market it started with. |
 | `SPOTIFY_REQUEST_INTERVAL_SECONDS` | `30` | Seconds between Spotify requests. `0` turns pacing off. |
 | `KEEP_AWAKE` | `1` | `1` keeps the Mac awake during a playlist run, `0` doesn't. |
 

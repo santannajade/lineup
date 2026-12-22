@@ -46,7 +46,7 @@ from modules.run_state import (
     StateFileError,
     read_rate_limit,
 )
-from modules.spotify_client import ADD_BATCH_SIZE, MARKET, PLAYLISTS_PAGE_SIZE
+from modules.spotify_client import ADD_BATCH_SIZE, PLAYLISTS_PAGE_SIZE
 
 # DESCRIPTION: assumed Spotify limit (not verified against the API), and the
 # characters allowed besides letters and digits (any language) and spaces.
@@ -117,7 +117,6 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)  # None reads sys.argv
 
 
-
 def describe_saved_run(state: RunState, interval: float, artist_file: Path) -> list[str]:
     """Lines describing an interrupted run, for the resume prompt and dry runs."""
 
@@ -166,11 +165,11 @@ def resume_choice(args: argparse.Namespace) -> ResumeChoice:
 
 def ask_resume(
     state: RunState, choice: ResumeChoice, lineup_file: Path, playlist_name: str,
-    interval: float,
+    market: str, interval: float,
 ) -> bool:
     """
     Ask whether to resume an interrupted run, unless `choice` already says.
-    `lineup_file` and `playlist_name` are what this run was given. Returns
+    `lineup_file`, `playlist_name` and `market` are what this run was given. Returns
     True to resume, False to discard it and start fresh. Only y or n is
     accepted (no default).
     """
@@ -186,6 +185,9 @@ def ask_resume(
     if not same_name(playlist_name, saved_name):
         print(f'(You asked for "{playlist_name}": '
               "answer n to discard the saved run and start that.)")
+    if market != state.inputs.market:
+        print(f"(MARKET is now {market}, but resuming keeps the saved run's market, "
+              f"{state.inputs.market}: answer n to start fresh with {market}.)")
 
     if choice == ResumeChoice.RESUME:
         print("Resuming (--resume).")
@@ -263,6 +265,7 @@ def print_dry_run(
         print(f"  Login:                  no saved token; a browser sign-in will open "
               f"(token saved to {config.cache_path})")
     print(f"  Track limit per artist: {limit} (TRACK_LIMIT)")
+    print(f"  Market:                 {config.market} (MARKET)")
     print(f"  Keep awake:             {'on' if config.keep_awake else 'off'} (KEEP_AWAKE)")
     shown = description or default_description(lineup_file)
     print(f'  Description:            "{shown}" '
@@ -295,7 +298,7 @@ def print_dry_run(
         ("   If not found, create it (public), with the description above",
          requests_text(estimate.PLAYLIST_CREATE)),
         (f"3. For each of the {len(artists)} artists below:", ""),
-        (f'   a. Search "artist:<name>" (market {MARKET})', requests_text(estimate.SEARCH)),
+        (f'   a. Search "artist:<name>" (market {config.market})', requests_text(estimate.SEARCH)),
         ("      exact match: used automatically", ""),
         ("      otherwise: you pick from the top 5, or skip", ""),
         ("   b. List the artist's newest singles", requests_text(estimate.SINGLES_LIST)),
@@ -387,7 +390,7 @@ def build_inputs(args: argparse.Namespace, config: Config, artists: list[str]) -
         custom_description=bool(args.description),
         photo=str(args.photo.resolve()) if args.photo else None,
         track_limit_per_artist=config.track_limit_per_artist,
-        market=MARKET,
+        market=config.market,
     )
 
 
@@ -434,7 +437,7 @@ def run_command(args: argparse.Namespace) -> None:
     state = None
     if saved is not None:
         if ask_resume(saved, resume_choice(args), args.lineup, args.playlist,
-                      config.request_interval_seconds):
+                      config.market, config.request_interval_seconds):
             state = saved
             print(f'\nResuming the run for "{state.inputs.playlist_name}".')
         else:

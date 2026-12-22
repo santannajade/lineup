@@ -41,6 +41,7 @@ class FakeSpotify:
         self.playlist_pages = playlist_pages if playlist_pages is not None else [self.playlists]
         self.album_pages = album_pages or {}  # artist ID -> pages of singles
         self.uncredited = set(uncredited)  # single IDs whose tracks credit another artist
+        self.markets = []  # (request name, market) for each call that takes a market
 
     def _request(self, name):
         if self.on_request:
@@ -76,11 +77,13 @@ class FakeSpotify:
 
     def search(self, q, type, limit, market):
         self._request("search:" + q)
+        self.markets.append(("search", market))
         name = q.split(":", 1)[1]
         return {"artists": {"items": ARTISTS[name]}}
 
     def artist_albums(self, artist_id, include_groups, country, limit):
         self._request("albums:" + artist_id)
+        self.markets.append(("albums", country))
         if artist_id in self.album_pages:
             return self._page(f"albums/{artist_id}", self.album_pages[artist_id], 0)
         return {
@@ -93,6 +96,7 @@ class FakeSpotify:
 
     def album_tracks(self, album_id, limit, market):
         self._request("tracks:" + album_id)
+        self.markets.append(("tracks", market))
         artist_id = "someone-else" if album_id in self.uncredited else album_id.split("-")[0]
         return {
             "items": [

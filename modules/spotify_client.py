@@ -29,9 +29,6 @@ SCOPE = (
 # session uses.
 SPOTIFY_RETRIES = 3
 
-# Market (country) used for search and release availability.
-MARKET = "US"
-
 # Spotify accepts at most 100 tracks per "add items to playlist" request.
 ADD_BATCH_SIZE = 100
 

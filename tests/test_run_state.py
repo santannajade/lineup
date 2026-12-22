@@ -43,15 +43,6 @@ def test_get_returns_none_for_operations_not_run_yet(state_path, run_inputs):
     assert state.get("search:1") is None
 
 
-def test_latest_returns_the_most_recent_of_a_type(state_path, run_inputs):
-    state = RunState(state_path, run_inputs)
-    state.record("note", text="first")
-    state.record("search", key="search:1")
-    state.record("note", text="second")
-    assert state.latest("note")["text"] == "second"
-    assert state.latest("missing") is None
-
-
 def test_save_leaves_no_temporary_files(state_path, run_inputs):
     state = RunState(state_path, run_inputs)
     state.record("search", key="search:1")

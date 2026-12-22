@@ -70,11 +70,11 @@ def test_make_playlist_passes_the_options_through():
     # line beats the value make reads from .env.
     result = run(
         "make", "-n", "playlist", "NAME=Test", "LINEUP=x.txt",
-        "TRACK_LIMIT=7", "DRY_RUN=1", "RESUME=1",
+        "TRACK_LIMIT=7", "MARKET=GB", "DRY_RUN=1", "RESUME=1",
     )
     assert result.returncode == 0, result.stderr
     assert (
-        'TRACK_LIMIT="7" uv run playlist.py --playlist "Test" --lineup "x.txt" --dry-run --resume'
+        'TRACK_LIMIT="7" MARKET="GB" uv run playlist.py --playlist "Test" --lineup "x.txt" --dry-run --resume'
         in squeeze(result.stdout)
     )
 
