@@ -66,3 +66,27 @@ def test_a_429_without_headers_is_not_a_rate_limit():
 def test_other_errors_are_not_rate_limits():
     assert not playlist.is_rate_limit(spotipy.SpotifyException(500, -1, "oops", headers={"a": "b"}))
     assert not playlist.is_rate_limit(ValueError("nope"))
+
+
+def test_the_pacing_countdown_names_the_next_step(monkeypatch, capsys):
+    # In a terminal, the wait shows what the next request is for.
+    clock = [0.0]
+    monkeypatch.setattr(playlist.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(playlist.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    monkeypatch.setattr(playlist.sys.stdout, "isatty", lambda: True)
+    monkeypatch.setattr(playlist, "current_step", "searching for Post Malone")
+
+    playlist.wait_with_countdown(2)
+
+    out = capsys.readouterr().out
+    assert "(pacing: searching for Post Malone in 2s)" in out
+    assert "(pacing: searching for Post Malone in 1s)" in out
+    assert out.endswith("\r")  # the line is cleared afterwards
+
+
+def test_without_a_terminal_the_wait_is_silent(monkeypatch, capsys):
+    waited = []
+    monkeypatch.setattr(playlist.time, "sleep", waited.append)
+    playlist.wait_with_countdown(5)
+    assert waited == [5]
+    assert capsys.readouterr().out == ""

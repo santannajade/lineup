@@ -246,8 +246,9 @@ class PacedSpotify(spotipy.Spotify):
 
 def wait_with_countdown(seconds):
     """
-    Sleep for `seconds`. In a terminal, show a countdown on one line that's
-    cleared afterwards; otherwise sleep silently.
+    Sleep for `seconds`. In a terminal, show a countdown on one line naming
+    what the next request is for (the current step), cleared afterwards;
+    otherwise sleep silently.
     """
 
     if not sys.stdout.isatty():
@@ -261,7 +262,7 @@ def wait_with_countdown(seconds):
             left = end - time.monotonic()
             if left <= 0:
                 break
-            message = f"  (pacing: next Spotify request in {math.ceil(left)}s)"
+            message = f"  (pacing: {current_step} in {math.ceil(left)}s)"
             print(f"\r{message}", end="", flush=True)
             time.sleep(min(1, left))
     finally:
