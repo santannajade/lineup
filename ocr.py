@@ -114,20 +114,19 @@ def main(argv: list[str] | None = None) -> None:
 
     try:
         # Load image.
-        image = Image.open(args.image_path)
+        with Image.open(args.image_path) as image:
+            print(f"\nProcessing: {args.image_path}")
+            print(f"Image dimensions: {image.size}")
+            print(f"OCR language: {args.lang}")
 
-        print(f"\nProcessing: {args.image_path}")
-        print(f"Image dimensions: {image.size}")
-        print(f"OCR language: {args.lang}")
-
-        # Extract text word by word, with positions. One OCR pass gives the
-        # lines, the word gaps used to guess splits, and confidence scores.
-        data = pytesseract.image_to_data(
-            image,
-            lang=args.lang,
-            timeout=60,
-            output_type=pytesseract.Output.DICT
-        )
+            # Extract text word by word, with positions. One OCR pass gives the
+            # lines, the word gaps used to guess splits, and confidence scores.
+            data = pytesseract.image_to_data(
+                image,
+                lang=args.lang,
+                timeout=60,
+                output_type=pytesseract.Output.DICT
+            )
 
         line_words = group_lines(data)
         lines = [" ".join(word.text for word in words) for words in line_words]

@@ -39,6 +39,9 @@ See README.md for what this does, setup, the make commands and configuration.
   alongside `make test`; both must pass.
 - Each script's `main()` takes `argv=None` and passes it to argparse, so tests call
   `main([...])` instead of patching `sys.argv`.
+- Module constants go at the top of the module, after the imports.
+- Open files and images with `with`, so they're closed (ruff catches plain `open()`, not
+  `Image.open()`).
 - Declare every package the code imports directly in pyproject.toml, even when another
   dependency already installs it (like `requests` through spotipy). Its minimum version is the
   oldest one our code works with, usually the floor of the package that brings it in. Exact

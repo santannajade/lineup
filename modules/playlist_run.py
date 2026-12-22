@@ -323,7 +323,7 @@ class PlaylistRun:
         """
 
         artist_id = artist["id"]
-        track_uris: list[str] = []
+        track_uris: dict[str, None] = {}  # used as an ordered set: each track once
         page_number = 0
         next_url = None
 
@@ -377,7 +377,7 @@ class PlaylistRun:
                 for track in tracks["tracks"]:
                     if track["uri"] in track_uris:
                         continue
-                    track_uris.append(track["uri"])
+                    track_uris[track["uri"]] = None
                     print(f"    + {track['name']} ({single['release_date']})")
                     if len(track_uris) >= track_limit:
                         break
@@ -387,7 +387,7 @@ class PlaylistRun:
             next_url = page["next"]
             page_number += 1
 
-        return track_uris
+        return list(track_uris)
 
     def process_artist(self, index: int, artist_name: str, track_limit: int) -> Entry:
         """
@@ -571,9 +571,8 @@ class PlaylistRun:
                 )
             results.append(entry)
 
-        track_uris: list[str] = []
-        for entry in results:
-            track_uris.extend(uri for uri in entry["tracks"] if uri not in track_uris)
+        # Each track once, in the order the artists found them.
+        track_uris = list(dict.fromkeys(uri for entry in results for uri in entry["tracks"]))
 
         if track_uris:
             print(f"\nAdding {len(track_uris)} tracks to the playlist...")

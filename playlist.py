@@ -36,6 +36,13 @@ from modules.run_state import (
 )
 from modules.spotify_client import ADD_BATCH_SIZE, MARKET, PLAYLISTS_PAGE_SIZE
 
+# DESCRIPTION: assumed Spotify limit (not verified against the API), and the
+# characters allowed besides letters and digits (any language) and spaces.
+# Quotes, backticks, $ and backslashes are left out: the shell or make change
+# them on the way in.
+DESCRIPTION_MAX_LENGTH = 300
+DESCRIPTION_PUNCTUATION = ".,-_'!?&():/+#"
+
 
 def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -97,13 +104,6 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
 
     return parser.parse_args(argv)  # None reads sys.argv
 
-
-# DESCRIPTION: assumed Spotify limit (not verified against the API), and the
-# characters allowed besides letters and digits (any language) and spaces.
-# Quotes, backticks, $ and backslashes are left out: the shell or make change
-# them on the way in.
-DESCRIPTION_MAX_LENGTH = 300
-DESCRIPTION_PUNCTUATION = ".,-_'!?&():/+#"
 
 
 def describe_saved_run(state: RunState, interval: float, artist_file: Path) -> list[str]:
