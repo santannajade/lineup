@@ -394,6 +394,15 @@ def test_a_network_error_exits_1_and_keeps_progress(harness):
     assert harness.state_path.exists()
 
 
+def test_an_unexpected_error_keeps_progress_and_shows_its_traceback(harness):
+    with pytest.raises(ValueError, match="a bug"):
+        harness.run(FakeSpotify(fail_at=5, fail_with=ValueError("a bug")), answers=["1"])
+    out = harness.capsys.readouterr().out
+    assert "Unexpected error while listing singles for Alpha" in out
+    assert "Progress saved" in out
+    assert harness.state_path.exists()
+
+
 def test_an_error_at_the_add_step_exits_1_and_keeps_progress(harness):
     error = spotipy.SpotifyException(403, -1, "forbidden")
     code, out = harness.run(FakeSpotify(fail_at=REFERENCE_REQUESTS, fail_with=error), answers=["1"])

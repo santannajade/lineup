@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -800,6 +801,15 @@ def load_saved_state(path):
         ) from e
 
 
+@dataclass(frozen=True)
+class RunOutcome:
+    """What a finished run did, for its summary."""
+
+    playlist: dict
+    results: list[dict]
+    track_uris: list[str]
+
+
 class PlaylistRun:
     """
     One real run: everything that sends requests or changes the state file.
@@ -1100,12 +1110,21 @@ class PlaylistRun:
         """Run every step not done in the saved run, then print the summary."""
 
         self.state.start_timer()
-        lineup = self.state.inputs.lineup
-        track_limit = self.state.inputs.track_limit_per_artist
+        self.print_intro()
+        with self.errors_stop_the_run():
+            outcome = self.execute()
+        # Finished: the state file has done its job.
+        self.state.delete()
+        self.print_summary(outcome)
 
+    def print_intro(self):
+        """How long the run should take, how to stop it, and keeping the Mac awake."""
+
+        lineup = self.state.inputs.lineup
         done, _, _ = run_progress(self.state)
         low, high = request_estimate(
-            len(lineup) - done, track_limit, self.state.get(PLAYLIST_KEY) is not None,
+            len(lineup) - done, self.state.inputs.track_limit_per_artist,
+            self.state.get(PLAYLIST_KEY) is not None,
             cover=bool(self.state.inputs.photo) and self.state.get(COVER_KEY) is None,
         )
         interval = self.config.request_interval_seconds
@@ -1123,42 +1142,58 @@ class PlaylistRun:
             else:
                 print("KEEP_AWAKE=1, but caffeinate isn't available; the Mac may sleep.")
 
+    def execute(self):
+        """The steps: sign in, the playlist, each artist, adding tracks, the cover."""
+
+        self.set_step("signing in")
+        self.sp, self.session, user_id = initialize_spotify(self.config, wait=self.wait)
+
+        playlist = self.playlist_step(user_id)
+        print(f"Playlist URL: {playlist['url']}")
+        if not playlist["created"]:
+            not_applied = [name for name, given in (
+                ("PHOTO", self.state.inputs.photo),
+                ("DESCRIPTION", self.state.inputs.custom_description),
+            ) if given]
+            if not_applied:
+                print(f"Note: {' and '.join(not_applied)} only apply to a new playlist, so "
+                      "they're skipped for this existing one. Change them in the Spotify app.")
+
+        lineup = self.state.inputs.lineup
+        results = []
+        for index, artist_name in enumerate(lineup):
+            print(f"\n[{index + 1}/{len(lineup)}] {artist_name} "
+                  f"({format_duration(self.state.elapsed())} elapsed)")
+            entry = self.state.get(done_key(index))
+            if entry is not None:
+                print(f"  (done in the saved run: {describe_result(entry)})")
+            else:
+                entry = self.process_artist(
+                    index, artist_name, self.state.inputs.track_limit_per_artist
+                )
+            results.append(entry)
+
+        track_uris = []
+        for entry in results:
+            track_uris.extend(uri for uri in entry["tracks"] if uri not in track_uris)
+
+        if track_uris:
+            print(f"\nAdding {len(track_uris)} tracks to the playlist...")
+            self.add_tracks_to_playlist(playlist["id"], track_uris)
+
+        self.cover_step(playlist)
+        return RunOutcome(playlist=playlist, results=results, track_uris=track_uris)
+
+    @contextmanager
+    def errors_stop_the_run(self):
+        """
+        Turn what stops the steps into a LineupError naming the step it
+        stopped on, with progress saved. A rate limit records Spotify's wait;
+        an unexpected error is re-raised with its traceback.
+        """
+
         try:
-            self.set_step("signing in")
-            self.sp, self.session, user_id = initialize_spotify(self.config, wait=self.wait)
-
-            playlist = self.playlist_step(user_id)
-            print(f"Playlist URL: {playlist['url']}")
-            if not playlist["created"]:
-                not_applied = [name for name, given in (
-                    ("PHOTO", self.state.inputs.photo),
-                    ("DESCRIPTION", self.state.inputs.custom_description),
-                ) if given]
-                if not_applied:
-                    print(f"Note: {' and '.join(not_applied)} only apply to a new playlist, so "
-                          "they're skipped for this existing one. Change them in the Spotify app.")
-
-            results = []
-            for index, artist_name in enumerate(lineup):
-                print(f"\n[{index + 1}/{len(lineup)}] {artist_name} "
-                      f"({format_duration(self.state.elapsed())} elapsed)")
-                entry = self.state.get(done_key(index))
-                if entry is not None:
-                    print(f"  (done in the saved run: {describe_result(entry)})")
-                else:
-                    entry = self.process_artist(index, artist_name, track_limit)
-                results.append(entry)
-
-            track_uris = []
-            for entry in results:
-                track_uris.extend(uri for uri in entry["tracks"] if uri not in track_uris)
-
-            if track_uris:
-                print(f"\nAdding {len(track_uris)} tracks to the playlist...")
-                self.add_tracks_to_playlist(playlist["id"], track_uris)
-
-            self.cover_step(playlist)
-
+            yield
         except LineupError:
             raise
         except KeyboardInterrupt:
@@ -1179,9 +1214,8 @@ class PlaylistRun:
             print(f"\n\nUnexpected error while {self.current_step}. {progress_note(self.state)}\n")
             raise
 
-        # Finished: the state file has done its job.
-        self.state.delete()
-
+    def print_summary(self, outcome):
+        results = outcome.results
         matched = [e for e in results if e["result"] in ("exact", "picked")]
         skipped = [e for e in results if e["result"] not in ("exact", "picked")]
 
@@ -1190,7 +1224,7 @@ class PlaylistRun:
         print("=" * 60)
         print(f"Artists matched: {len(matched)}")
         print(f"Artists skipped: {len(skipped)}")
-        print(f"Tracks added: {len(track_uris)}")
+        print(f"Tracks added: {len(outcome.track_uris)}")
         print(f"Spotify requests sent: {self.session.request_count}")
         print(f"Time running: {describe_elapsed(self.state)}")
         if self.state.sessions > 1:
@@ -1202,7 +1236,23 @@ class PlaylistRun:
             for entry in skipped:
                 print(f"  - {entry['artist']} ({describe_result(entry)})")
 
-        print(f"\nPlaylist URL: {playlist['url']}")
+        print(f"\nPlaylist URL: {outcome.playlist['url']}")
+
+
+def build_inputs(args, config, artists):
+    """The inputs a fresh run saves, from the arguments, settings and lineup."""
+
+    return RunInputs(
+        lineup_file=str(args.lineup),
+        lineup_file_resolved=str(args.lineup.resolve()),
+        lineup=artists,
+        playlist_name=args.playlist,
+        description=args.description or default_description(args.lineup),
+        custom_description=bool(args.description),
+        photo=str(args.photo.resolve()) if args.photo else None,
+        track_limit_per_artist=config.track_limit_per_artist,
+        market=MARKET,
+    )
 
 
 def run_command(args):
@@ -1261,17 +1311,7 @@ def run_command(args):
 
     if state is None:
         # A resumed run always uses the inputs saved when it started (Decision D).
-        state = RunState(state_path, RunInputs(
-            lineup_file=str(args.lineup),
-            lineup_file_resolved=str(args.lineup.resolve()),
-            lineup=artists,
-            playlist_name=args.playlist,
-            description=args.description or default_description(args.lineup),
-            custom_description=bool(args.description),
-            photo=str(args.photo.resolve()) if args.photo else None,
-            track_limit_per_artist=config.track_limit_per_artist,
-            market=MARKET,
-        ))
+        state = RunState(state_path, build_inputs(args, config, artists))
 
     PlaylistRun(state, config).run()
 
