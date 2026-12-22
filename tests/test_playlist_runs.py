@@ -15,8 +15,9 @@ import requests
 import spotipy
 
 import playlist
-from modules import errors, playlist_run, run_state
+from modules import errors, estimate, playlist_run, run_state
 from fake_spotify import LINEUP, FakeSpotify
+from modules.run_state import RunState
 
 # 4 matched artists (Alpha, Beta, Gamma, Delta) * TRACK_LIMIT 3.
 EXPECTED_TRACK_COUNT = 12
@@ -135,6 +136,9 @@ def test_fresh_run(harness):
     assert len(fake.added) == EXPECTED_TRACK_COUNT
     assert fake.request_count == REFERENCE_REQUESTS
     assert not harness.state_path.exists()  # deleted when the run finishes
+    low, high = estimate.request_estimate(len(LINEUP), 3)
+    assert f"Spotify requests sent: {REFERENCE_REQUESTS} (estimated {low}-{high})" in out
+    assert "(page 2)" not in out  # every result fits on one page
 
 
 def test_dry_run_notes_names_listed_more_than_once(harness, tmp_path):
@@ -409,6 +413,96 @@ def test_a_429_without_headers_is_an_ordinary_error(harness):
     code, out = harness.run(FakeSpotify(fail_at=4, fail_with=error), answers=["1"])
     assert code == 0, out
     assert "Spotify error" in out
+
+
+# --- Request logs -------------------------------------------------------------
+
+def your_playlist(name, number):
+    return {"id": f"p{number}", "name": name, "external_urls": {"spotify": f"https://x/p{number}"},
+            "owner": {"id": "me"}, "public": True}
+
+
+OTHER_PLAYLISTS = [your_playlist(f"Other {n}", n) for n in range(100)]
+
+
+def artist_section(out, number):
+    """The output for the artist at 1-based `number` in LINEUP."""
+    start = out.index(f"[{number}/{len(LINEUP)}]")
+    end = out.find(f"[{number + 1}/{len(LINEUP)}]", start)
+    return out[start:end if end != -1 else None]
+
+
+def test_each_page_of_playlists_without_a_match_is_logged(harness):
+    fake = FakeSpotify(playlist_pages=[OTHER_PLAYLISTS[:50], OTHER_PLAYLISTS[50:]])
+    code, out = harness.run(fake, answers=["1"])
+    assert code == 0, out
+    assert "Checked your playlists 1-50: no match" in out
+    assert "Checked your playlists 51-100: no match" in out
+    assert "Created playlist: Test PL" in out
+
+
+def test_a_match_on_the_second_page_logs_only_the_first(harness):
+    fake = FakeSpotify(playlist_pages=[OTHER_PLAYLISTS[:50], [your_playlist("Test PL", 999)]])
+    code, out = harness.run(fake, answers=["1"])
+    assert code == 0, out
+    assert out.count("Checked your playlists") == 1
+    assert "Found existing playlist: Test PL" in out
+
+
+ALPHA_TWO_PAGES = {"a1": [
+    [{"id": "a1-p1", "name": "First", "release_date": "2026-02-01"}],
+    [{"id": "a1-p2", "name": "Second", "release_date": "2026-01-01"}],
+]}
+
+
+def test_each_page_of_singles_is_logged(harness):
+    code, out = harness.run(FakeSpotify(album_pages=ALPHA_TWO_PAGES), answers=["1"])
+    assert code == 0, out
+    alpha = artist_section(out, 1)
+    assert "Listing singles (page 1)..." in alpha
+    assert "Listing singles (page 2)..." in alpha
+
+
+def test_the_step_names_the_page_of_singles(harness):
+    # Request 7 is Alpha's second page: me, playlists, create, search, page 1, a lookup, page 2.
+    fake = FakeSpotify(album_pages=ALPHA_TWO_PAGES, fail_at=7, fail_with=rate_limit_error())
+    code, out = harness.run(fake, answers=["1"])
+    assert code == errors.EXIT_RATE_LIMITED, out
+    assert harness.saved()["operations"][-1]["request"] == "listing singles for Alpha (page 2)"
+
+
+def test_a_single_with_no_tracks_by_the_artist_is_logged(harness):
+    code, out = harness.run(FakeSpotify(uncredited={"a1-new"}), answers=["1"])
+    assert code == 0, out
+    assert 'No tracks credited to Alpha on "New"' in out
+
+
+def test_a_resume_logs_no_request_for_work_from_the_saved_run(harness):
+    harness.interrupt_at(6)  # Alpha's singles page (request 5) is saved
+    code, out = harness.run(FakeSpotify(), answers=["y", "1"])
+    assert code == 0, out
+    assert "Listing singles" not in artist_section(out, 1)
+
+
+def test_each_add_batch_is_logged(tmp_path, capsys, run_inputs):
+    run = playlist_run.PlaylistRun(RunState(tmp_path / "s.json", run_inputs), None)
+    run.sp = FakeSpotify()
+    run.add_tracks_to_playlist("pl1", [f"spotify:track:{n}" for n in range(120)])
+    out = capsys.readouterr().out
+    assert "Added tracks 1-100 of 120" in out
+    assert "Added tracks 101-120 of 120" in out
+
+
+def test_a_cost_constant_changes_the_dry_run_table_and_the_estimate(harness, monkeypatch):
+    monkeypatch.setattr(estimate, "SEARCH", 2)
+    low, high = estimate.request_estimate(len(LINEUP), 3)
+    assert (low, high) == (23, 34)  # 5 more each than with SEARCH = 1: one per artist
+
+    code, out = harness.run(FakeSpotify(), ["--dry-run"])
+    assert code == 0, out
+    search_row = next(line for line in out.splitlines() if 'a. Search "artist:' in line)
+    assert search_row.endswith("2 requests")
+    assert f"about {low}-{high} if every artist is found (6 requests per artist at most)" in out
 
 
 # --- Other errors -------------------------------------------------------------

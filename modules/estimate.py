@@ -8,6 +8,16 @@ from datetime import datetime
 
 from modules.spotify_client import ADD_BATCH_SIZE
 
+# Spotify requests per operation. request_estimate, the dry-run table and its
+# "per artist at most" line all use these, so they can't disagree.
+PROFILE = 1  # signing in fetches your profile
+PLAYLIST_PAGE = 1  # per page of your playlists
+PLAYLIST_CREATE = 1  # only when no playlist has the name
+SEARCH = 1  # per artist
+SINGLES_LIST = 1  # per artist, for the first page of singles
+SINGLE_LOOKUP = 1  # per single looked up: 1 to the track limit per artist
+COVER_UPLOAD = 1  # only with PHOTO, and only for a new playlist
+
 
 def format_duration(seconds):
     """Format seconds as e.g. '1h 4m', '38m 30s' or '45s'."""
@@ -34,6 +44,23 @@ def paced_duration(request_count, interval):
     return max(0, request_count - 1) * interval
 
 
+def requests_text(count, suffix=""):
+    """E.g. '1 request', '2 requests' or '1 request per 50 playlists'."""
+    text = f"{count} request{'s' if count != 1 else ''}"
+    return f"{text} {suffix}" if suffix else text
+
+
+def per_artist(track_limit):
+    """(low, high) requests for one artist that's found."""
+    found = SEARCH + SINGLES_LIST
+    return found + SINGLE_LOOKUP, found + SINGLE_LOOKUP * track_limit
+
+
+def add_batches(track_count):
+    """Requests to add `track_count` tracks (one per batch, and at least one)."""
+    return max(1, math.ceil(track_count / ADD_BATCH_SIZE))
+
+
 def request_estimate(artist_count, track_limit, playlist_known=False, cover=False):
     """
     Rough (low, high) number of Spotify requests for a run, assuming every
@@ -42,14 +69,16 @@ def request_estimate(artist_count, track_limit, playlist_known=False, cover=Fals
     adds the cover upload (high only: an existing playlist skips it).
     """
 
-    batches = max(1, math.ceil(artist_count * track_limit / ADD_BATCH_SIZE))
-    playlist_low, playlist_high = (0, 0) if playlist_known else (1, 2)
-    # low: playlist already exists, one single covers each artist's limit
-    low = 1 + playlist_low + artist_count * (1 + 1 + 1) + batches
-    # high: profile, playlist page, create; search, singles list, a lookup per track
-    high = 1 + playlist_high + artist_count * (1 + 1 + track_limit) + batches
+    batches = add_batches(artist_count * track_limit)
+    artist_low, artist_high = per_artist(track_limit)
+    # low: one page of playlists has it; one single covers each artist's limit.
+    # high: it's created; each track needs its own single.
+    playlist_low = 0 if playlist_known else PLAYLIST_PAGE
+    playlist_high = 0 if playlist_known else PLAYLIST_PAGE + PLAYLIST_CREATE
+    low = PROFILE + playlist_low + artist_count * artist_low + batches
+    high = PROFILE + playlist_high + artist_count * artist_high + batches
     if cover:
-        high += 1
+        high += COVER_UPLOAD
     return low, high
 
 

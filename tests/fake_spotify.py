@@ -5,6 +5,10 @@ spotipy client, answered from the data below, with no network.
 Every call counts as one request. `fail_at=N` makes request N raise
 `fail_with` instead (a Ctrl-C, a 429, a network error), to simulate a run
 being interrupted at that point.
+
+Results come in one page unless `playlist_pages` or `album_pages` give more;
+next() serves the following page. Like Spotify, a page is {"items", "next"},
+the only two fields playlist.py reads.
 """
 
 # The test lineup, one artist per line.
@@ -22,7 +26,8 @@ ARTISTS = {
 
 
 class FakeSpotify:
-    def __init__(self, fail_at=None, fail_with=None, playlists=None, on_request=None):
+    def __init__(self, fail_at=None, fail_with=None, playlists=None, on_request=None,
+                 playlist_pages=None, album_pages=None, uncredited=()):
         self.request_count = 0
         self.fail_at = fail_at
         self.fail_with = fail_with
@@ -32,6 +37,10 @@ class FakeSpotify:
         self.on_request = on_request  # called before each request (e.g. to move a fake clock)
         self.created = []  # keyword arguments of each playlist created
         self.covers = []  # (playlist ID, Base64 JPEG) of each cover uploaded
+        # Pages of your playlists (lists of playlists); by default one page of `playlists`.
+        self.playlist_pages = playlist_pages if playlist_pages is not None else [self.playlists]
+        self.album_pages = album_pages or {}  # artist ID -> pages of singles
+        self.uncredited = set(uncredited)  # single IDs whose tracks credit another artist
 
     def _request(self, name):
         if self.on_request:
@@ -45,9 +54,14 @@ class FakeSpotify:
         self._request("me")
         return {"id": "me", "display_name": "Me"}
 
+    @staticmethod
+    def _page(kind, pages, index):
+        following = f"{kind}:{index + 1}" if index + 1 < len(pages) else None
+        return {"items": pages[index], "next": following}
+
     def current_user_playlists(self, limit):
         self._request("playlists")
-        return {"items": self.playlists, "next": None}
+        return self._page("playlists", self.playlist_pages, 0)
 
     def current_user_playlist_create(self, name, public, collaborative, description):
         self._request("create")
@@ -67,6 +81,8 @@ class FakeSpotify:
 
     def artist_albums(self, artist_id, include_groups, country, limit):
         self._request("albums:" + artist_id)
+        if artist_id in self.album_pages:
+            return self._page(f"albums/{artist_id}", self.album_pages[artist_id], 0)
         return {
             "items": [
                 {"id": artist_id + "-old", "name": "Old", "release_date": "2020-01-01"},
@@ -77,7 +93,7 @@ class FakeSpotify:
 
     def album_tracks(self, album_id, limit, market):
         self._request("tracks:" + album_id)
-        artist_id = album_id.split("-")[0]
+        artist_id = "someone-else" if album_id in self.uncredited else album_id.split("-")[0]
         return {
             "items": [
                 {"uri": f"spotify:track:{album_id}-{n}", "name": f"{album_id} {n}",
@@ -88,7 +104,11 @@ class FakeSpotify:
 
     def next(self, page):
         self._request("next")
-        return None
+        kind, index = page["next"].rsplit(":", 1)
+        if kind == "playlists":
+            return self._page(kind, self.playlist_pages, int(index))
+        artist_id = kind.split("/", 1)[1]
+        return self._page(kind, self.album_pages[artist_id], int(index))
 
     def playlist_add_items(self, playlist_id, items):
         self._request("add")

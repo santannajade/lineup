@@ -1,5 +1,4 @@
 import argparse
-import math
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -13,12 +12,16 @@ from modules.config import (
 )
 from modules.cover import prepare_cover
 from modules.errors import EXIT_CANCELLED, LineupError, RateLimited
+from modules import estimate
 from modules.estimate import (
+    add_batches,
     describe_elapsed,
     describe_time,
     format_duration,
     format_time,
+    per_artist,
     request_estimate,
+    requests_text,
 )
 from modules.lineup_file import duplicate_groups, read_lineup, same_name
 from modules.playlist_run import PlaylistRun, display_path, run_progress
@@ -29,7 +32,7 @@ from modules.run_state import (
     StateFileError,
     read_rate_limit,
 )
-from modules.spotify_client import ADD_BATCH_SIZE, MARKET
+from modules.spotify_client import ADD_BATCH_SIZE, MARKET, PLAYLISTS_PAGE_SIZE
 
 
 def parse_arguments():
@@ -249,25 +252,29 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
               f'"{saved_state.inputs.playlist_name}"), or discard it and do what follows.')
 
     max_tracks = len(artists) * limit
-    batches = max(1, math.ceil(max_tracks / ADD_BATCH_SIZE))
     plural = "s" if limit != 1 else ""
 
     # (description, request cost) rows; cost is shown in a right-hand column.
     operations = [
-        ("1. Sign in and fetch your Spotify profile", "1 request"),
-        (f'2. Look for a playlist named "{args.playlist}"', "1 request per 50 playlists"),
-        ("   If not found, create it (public), with the description above", "1 request"),
+        ("1. Sign in and fetch your Spotify profile", requests_text(estimate.PROFILE)),
+        (f'2. Look for a playlist named "{args.playlist}"',
+         requests_text(estimate.PLAYLIST_PAGE, f"per {PLAYLISTS_PAGE_SIZE} playlists")),
+        ("   If not found, create it (public), with the description above",
+         requests_text(estimate.PLAYLIST_CREATE)),
         (f"3. For each of the {len(artists)} artists below:", ""),
-        (f'   a. Search "artist:<name>" (market {MARKET})', "1 request"),
+        (f'   a. Search "artist:<name>" (market {MARKET})', requests_text(estimate.SEARCH)),
         ("      exact match: used automatically", ""),
         ("      otherwise: you pick from the top 5, or skip", ""),
-        ("   b. List the artist's newest singles", "1 request"),
-        (f"   c. Look up singles, newest first, until {limit} track{plural}", f"1 request per single (usually 1-{limit})"),
+        ("   b. List the artist's newest singles", requests_text(estimate.SINGLES_LIST)),
+        (f"   c. Look up singles, newest first, until {limit} track{plural}",
+         requests_text(estimate.SINGLE_LOOKUP, f"per single (usually 1-{limit})")),
         ("      credited to the artist are collected", ""),
-        (f"4. Add up to {max_tracks} tracks, {ADD_BATCH_SIZE} per request", f"{batches} request{'s' if batches != 1 else ''}"),
+        (f"4. Add up to {max_tracks} tracks, {ADD_BATCH_SIZE} per request",
+         requests_text(add_batches(max_tracks))),
     ]
     if args.photo:
-        operations.append(("5. Set the cover from the photo (new playlist only)", "1 request"))
+        operations.append(("5. Set the cover from the photo (new playlist only)",
+                           requests_text(estimate.COVER_UPLOAD)))
     column = max(len(text) for text, _ in operations) + 3
 
     print("\nOperations (for a fresh run):")
@@ -284,12 +291,11 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
         print(f"  Note: listed more than once: {artists[group[0] - 1]} ({numbers}); "
               "each copy is searched separately")
 
-    low, estimate = request_estimate(len(artists), limit, cover=bool(args.photo))
-    per_artist = 1 + 1 + limit
+    low, high = request_estimate(len(artists), limit, cover=bool(args.photo))
 
     print("\nEstimated Spotify requests:")
-    print(f"  about {low}-{estimate} if every artist is found "
-          f"({per_artist} requests per artist at most).")
+    print(f"  about {low}-{high} if every artist is found "
+          f"({requests_text(per_artist(limit)[1], 'per artist at most')}).")
     print("  More if you have over 50 playlists, or an artist's newest singles")
     print("  don't credit them; fewer for artists that aren't found.")
 
@@ -297,7 +303,7 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
     print(f"\nEstimated time at 1 request every {interval:g}s "
           "(SPOTIFY_REQUEST_INTERVAL_SECONDS):")
     if interval > 0:
-        print(f"  {describe_time(low, estimate, interval)}, plus time spent "
+        print(f"  {describe_time(low, high, interval)}, plus time spent "
               "choosing between ambiguous matches.")
     else:
         print("  Pacing is off: requests are sent as fast as Spotify answers.")

@@ -38,6 +38,7 @@ from modules.run_state import (
 from modules.spotify_client import (
     ADD_BATCH_SIZE,
     MARKET,
+    PLAYLISTS_PAGE_SIZE,
     SINGLES_PAGE_SIZE,
     initialize_spotify,
     is_rate_limit,
@@ -104,7 +105,8 @@ def get_or_create_playlist(sp, user_id, playlist_name, description=""):
     print(f"Looking for playlist: {playlist_name}")
 
     # Retrieve all playlists belonging to or followed by the user.
-    playlists = sp.current_user_playlists(limit=50)
+    playlists = sp.current_user_playlists(limit=PLAYLISTS_PAGE_SIZE)
+    checked = 0
 
     while playlists:
         for playlist in playlists["items"]:
@@ -113,6 +115,13 @@ def get_or_create_playlist(sp, user_id, playlist_name, description=""):
                 if playlist["owner"]["id"] != user_id:
                     raise playlist_refused(playlist)
                 return playlist, False
+
+        count = len(playlists["items"])
+        if count:
+            print(f"  Checked your playlists {checked + 1}-{checked + count}: no match")
+        elif not checked:
+            print("  Checked your playlists: you have none")
+        checked += count
 
         # Fetch the next page, if one exists.
         if playlists["next"]:
@@ -197,6 +206,7 @@ class PlaylistRun:
         self.sp = None
         self.session = None
         self.current_step = "starting"
+        self.estimate = None  # (low, high) requests, as print_intro showed them
 
     def set_step(self, text):
         self.current_step = text
@@ -310,7 +320,8 @@ class PlaylistRun:
             key = singles_key(index, page_number)
             page = self.state.get(key)
             if page is None:
-                self.set_step(f"listing singles for {artist['name']}")
+                self.set_step(f"listing singles for {artist['name']} (page {page_number + 1})")
+                print(f"  Listing singles (page {page_number + 1})...")
                 if page_number == 0:
                     result = self.sp.artist_albums(
                         artist_id,
@@ -349,6 +360,8 @@ class PlaylistRun:
                         "single_tracks", single_key,
                         artist=artist["name"], album_id=single["id"], tracks=credited,
                     )
+                    if not credited:
+                        print(f'  No tracks credited to {artist["name"]} on "{single["name"]}"')
 
                 for track in tracks["tracks"]:
                     if track["uri"] in track_uris:
@@ -412,6 +425,7 @@ class PlaylistRun:
             # spotipy 2.26+ posts this to Spotify's playlists/{id}/items endpoint.
             self.sp.playlist_add_items(playlist_id, batch)
             self.state.record("add", key, batch=batch_number, count=len(batch))
+            print(f"  Added tracks {start + 1}-{start + len(batch)} of {len(track_uris)}")
 
     def cover_step(self, playlist):
         """
@@ -494,7 +508,7 @@ class PlaylistRun:
 
         lineup = self.state.inputs.lineup
         done, _, _ = run_progress(self.state)
-        low, high = request_estimate(
+        low, high = self.estimate = request_estimate(
             len(lineup) - done, self.state.inputs.track_limit_per_artist,
             self.state.get(PLAYLIST_KEY) is not None,
             cover=bool(self.state.inputs.photo) and self.state.get(COVER_KEY) is None,
@@ -597,7 +611,8 @@ class PlaylistRun:
         print(f"Artists matched: {len(matched)}")
         print(f"Artists skipped: {len(skipped)}")
         print(f"Tracks added: {len(outcome.track_uris)}")
-        print(f"Spotify requests sent: {self.session.request_count}")
+        low, high = self.estimate
+        print(f"Spotify requests sent: {self.session.request_count} (estimated {low}-{high})")
         print(f"Time running: {describe_elapsed(self.state)}")
         if self.state.sessions > 1:
             since = (datetime.now() - datetime.fromisoformat(self.state.started_at)).total_seconds()

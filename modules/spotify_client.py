@@ -24,6 +24,9 @@ MARKET = "US"
 # Spotify accepts at most 100 tracks per "add items to playlist" request.
 ADD_BATCH_SIZE = 100
 
+# Playlists per page when looking for the playlist by name: Spotify's maximum.
+PLAYLISTS_PAGE_SIZE = 50
+
 # How many singles to request per page when looking for an artist's newest
 # releases. Small, since only a few tracks per artist are needed.
 SINGLES_PAGE_SIZE = 10
