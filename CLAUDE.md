@@ -3,8 +3,8 @@
 See README.md for what this does, setup, the make commands and configuration.
 
 - Run Python with `uv run`, not a bare `python`; no virtualenv activation.
-- Run `make test` after changes (no linting or type checking yet). For what the tests don't
-  cover, use a dry run and the sample poster (README, setup steps 5 and 6).
+- Run `make test` and `make lint` after changes. For what the tests don't cover, use a dry
+  run and the sample poster (README, setup steps 5 and 6).
 - When testing `make ocr` on the sample, pass a temporary `LINEUP=`: by default it saves next
   to the image and overwrites `samples/fresh_start_2027.txt`.
 - Don't start a real playlist run as a check: it's slow (one Spotify request every 30s by
@@ -32,3 +32,8 @@ See README.md for what this does, setup, the make commands and configuration.
   named helper or enum, not repeated inline.
 - No root script imports another root script; anything two scripts need lives in `modules/`.
   A test checks this (`tests/test_structure.py`).
+
+## Python patterns
+
+- Every function in the scripts and `modules/` has type hints. Run `make lint` (ruff and mypy)
+  alongside `make test`; both must pass.

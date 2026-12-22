@@ -19,7 +19,7 @@ from modules.review_flow import run_review
 from modules.terminal import confirm_overwrite, is_interactive
 
 
-def parse_arguments():
+def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Review and correct a lineup file (one artist per line)."
     )
@@ -40,7 +40,7 @@ def parse_arguments():
     return parser.parse_args()
 
 
-def main():
+def main() -> None:
     args = parse_arguments()
 
     if not args.lineup_file.is_file():

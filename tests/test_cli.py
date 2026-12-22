@@ -19,7 +19,7 @@ def run(*command):
     """Run a command from the repo root with the test settings (see conftest.py)."""
     return subprocess.run(
         command, cwd=REPO_ROOT, env=os.environ.copy(),
-        capture_output=True, text=True, timeout=120,
+        capture_output=True, text=True, timeout=120, check=False,
     )
 
 

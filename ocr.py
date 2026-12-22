@@ -2,6 +2,7 @@
 import argparse
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytesseract
 from PIL import Image, UnidentifiedImageError
@@ -12,14 +13,14 @@ from modules.split_guess import Word
 from modules.terminal import confirm_overwrite, is_interactive
 
 
-def group_lines(data):
+def group_lines(data: dict[str, list[Any]]) -> list[list[Word]]:
     """
     Group Tesseract's word-level output (image_to_data) into lines.
     Returns a list of lines, each a list of Words with their positions,
     in reading order.
     """
 
-    lines = {}
+    lines: dict[tuple[int, int, int], list[Word]] = {}
     for i, text in enumerate(data["text"]):
         text = text.strip()
         if not text:
@@ -36,7 +37,7 @@ def group_lines(data):
     return list(lines.values())
 
 
-def parse_arguments():
+def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Extract text from a music festival poster using Tesseract OCR."
     )
@@ -86,7 +87,7 @@ def parse_arguments():
     return parser.parse_args()
 
 
-def main():
+def main() -> None:
     args = parse_arguments()
 
     # Configure Tesseract executable if explicitly provided.
@@ -169,7 +170,7 @@ def main():
         print(f"OCR processing error: {e}")
         sys.exit(1)
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         print(f"Unexpected error: {e}")
         sys.exit(1)
 

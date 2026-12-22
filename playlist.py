@@ -3,17 +3,18 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from modules import estimate
 from modules.config import (
     RATE_LIMIT_MARKER,
     REPO_ROOT,
     RUNS_DIR,
+    Config,
     client_id_is_set,
     load_config,
 )
 from modules.cover import prepare_cover
 from modules.enums import ResumeChoice
 from modules.errors import EXIT_CANCELLED, LineupError, RateLimited
-from modules import estimate
 from modules.estimate import (
     add_batches,
     describe_elapsed,
@@ -36,7 +37,7 @@ from modules.run_state import (
 from modules.spotify_client import ADD_BATCH_SIZE, MARKET, PLAYLISTS_PAGE_SIZE
 
 
-def parse_arguments():
+def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Create a Spotify playlist from a list of artists."
     )
@@ -105,7 +106,7 @@ DESCRIPTION_MAX_LENGTH = 300
 DESCRIPTION_PUNCTUATION = ".,-_'!?&():/+#"
 
 
-def describe_saved_run(state, interval, artist_file):
+def describe_saved_run(state: RunState, interval: float, artist_file: Path) -> list[str]:
     """Lines describing an interrupted run, for the resume prompt and dry runs."""
 
     lineup = state.inputs.lineup
@@ -114,8 +115,8 @@ def describe_saved_run(state, interval, artist_file):
     ago = format_duration((datetime.now() - saved_at).total_seconds())
 
     lines = [
-        f"Found an interrupted run from {state.inputs.lineup_file} "
-        f"(last saved {format_time(saved_at)}, {ago} ago):"
+        (f"Found an interrupted run from {state.inputs.lineup_file} "
+         f"(last saved {format_time(saved_at)}, {ago} ago):")
     ]
     if Path(state.inputs.lineup_file_resolved) != artist_file.resolve():
         lines.append(f"  (you passed {artist_file}, a different file with the same name)")
@@ -142,7 +143,7 @@ def describe_saved_run(state, interval, artist_file):
     return lines
 
 
-def resume_choice(args):
+def resume_choice(args: argparse.Namespace) -> ResumeChoice:
     """The answer --resume or --discard gave in advance, or ASK."""
     if args.resume:
         return ResumeChoice.RESUME
@@ -151,7 +152,10 @@ def resume_choice(args):
     return ResumeChoice.ASK
 
 
-def ask_resume(state, choice, lineup_file, playlist_name, interval):
+def ask_resume(
+    state: RunState, choice: ResumeChoice, lineup_file: Path, playlist_name: str,
+    interval: float,
+) -> bool:
     """
     Ask whether to resume an interrupted run, unless `choice` already says.
     `lineup_file` and `playlist_name` are what this run was given. Returns
@@ -193,7 +197,7 @@ def ask_resume(state, choice, lineup_file, playlist_name, interval):
         print("Please type y or n.")
 
 
-def check_rate_limit_wait(dry_run):
+def check_rate_limit_wait(dry_run: bool) -> datetime | None:
     """
     If Spotify asked this app to wait and that time hasn't passed, a real run
     says so and exits without sending anything. Returns the wait's end time if
@@ -216,8 +220,11 @@ def check_rate_limit_wait(dry_run):
     )
 
 
-def print_dry_run(playlist_name, lineup_file, description, photo,
-                  config, artists, saved_state, rate_limit_until):
+def print_dry_run(
+    playlist_name: str, lineup_file: Path, description: str | None, photo: Path | None,
+    config: Config, artists: list[str], saved_state: RunState | None,
+    rate_limit_until: datetime | None,
+) -> None:
     """
     Describe every operation a real run would perform, with a request
     estimate. Sends nothing to Spotify (it doesn't even sign in), so search
@@ -324,7 +331,7 @@ def print_dry_run(playlist_name, lineup_file, description, photo,
     print("\nNo requests were sent. Run again without --dry-run to do this for real.")
 
 
-def check_description(text):
+def check_description(text: str) -> None:
     """Raise ValueError with a readable message if --description can't be used."""
 
     if len(text) > DESCRIPTION_MAX_LENGTH:
@@ -341,11 +348,11 @@ def check_description(text):
         )
 
 
-def default_description(lineup_file):
+def default_description(lineup_file: Path) -> str:
     return f"Generated from {lineup_file.name}"
 
 
-def load_saved_state(path):
+def load_saved_state(path: Path) -> RunState | None:
     if not path.exists():
         return None
     try:
@@ -356,7 +363,7 @@ def load_saved_state(path):
         ) from e
 
 
-def build_inputs(args, config, artists):
+def build_inputs(args: argparse.Namespace, config: Config, artists: list[str]) -> RunInputs:
     """The inputs a fresh run saves, from the arguments, settings and lineup."""
 
     return RunInputs(
@@ -372,7 +379,7 @@ def build_inputs(args, config, artists):
     )
 
 
-def run_command(args):
+def run_command(args: argparse.Namespace) -> None:
     """Everything main() does for the parsed arguments; raises LineupError to stop."""
 
     config = load_config(require_client_id=not args.dry_run)
@@ -430,7 +437,7 @@ def run_command(args):
     PlaylistRun(state, config).run()
 
 
-def main():
+def main() -> None:
     """Run the command; a LineupError prints its message and exits with its code."""
 
     args = parse_arguments()

@@ -7,12 +7,12 @@ without Tesseract. They test our code around OCR, not OCR accuracy.
 
 import sys
 
-import pytest
 import pytesseract
+import pytest
 
 import ocr
-from ocr_fixture import SAMPLE_IMAGE, load_sample_ocr
 from modules.split_guess import guess_names
+from ocr_fixture import SAMPLE_IMAGE, load_sample_ocr
 
 SAMPLE_LINE_COUNT = len(ocr.group_lines(load_sample_ocr()))
 

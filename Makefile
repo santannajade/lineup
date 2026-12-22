@@ -7,7 +7,7 @@ SPOTIFY_CACHE_PATH ?= .cache
 TRACK_LIMIT_NOW = $(if $(TRACK_LIMIT),the $(TRACK_LIMIT) set in .env,the default 3)
 
 .DEFAULT_GOAL := help
-.PHONY: help install ocr review playlist test clean
+.PHONY: help install ocr review playlist test lint clean
 
 help:
 	@echo "make install                              Install tesseract, uv and Python deps; create .env"
@@ -21,6 +21,7 @@ help:
 	@echo "    add RESUME=1 or DISCARD=1             ...answer the resume prompt for an interrupted run in advance"
 	@echo "make test                                 Run the test suite (no Spotify requests; ignores your .env and login)"
 	@echo "    add UPDATE_FIXTURES=1                 ...re-record the OCR fixture from real Tesseract first (review with git diff)"
+	@echo "make lint                                 Check the code with ruff (lint) and mypy (types)"
 	@echo "make clean                                Remove .venv, Python and test caches, the saved Spotify login and interrupted runs"
 
 install:
@@ -47,6 +48,10 @@ playlist:
 
 test:
 	$(if $(UPDATE_FIXTURES),UPDATE_FIXTURES=1) uv run pytest
+
+lint:
+	uv run ruff check .
+	uv run mypy
 
 clean:
 	rm -rf .venv

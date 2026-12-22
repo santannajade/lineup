@@ -55,7 +55,7 @@ class LocalSpotify:
                 self.end_headers()
                 self.wfile.write(data)
 
-            do_GET = do_POST = do_PUT = _answer
+            do_GET = do_POST = do_PUT = _answer  # noqa: N815 (http.server's names)
 
             def log_message(self, *args):
                 pass  # keep test output quiet

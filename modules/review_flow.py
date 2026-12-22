@@ -10,8 +10,7 @@ saving. Used by ocr.py after extraction and by review.py on a lineup file.
 from prompt_toolkit import prompt as toolkit_prompt
 
 from modules.lineup_file import duplicate_groups, same_name
-from modules.split_guess import guess_names, words_from_text
-
+from modules.split_guess import Word, guess_names, words_from_text
 
 RULE = "=" * 60
 
@@ -31,7 +30,7 @@ class QuitReview(Exception):
     """Raised when the operator chooses to quit without saving."""
 
 
-def confirm_quit():
+def confirm_quit() -> bool:
     try:
         answer = toolkit_prompt("  Quit without saving? [y/N] ")
     except (EOFError, KeyboardInterrupt):
@@ -40,7 +39,7 @@ def confirm_quit():
     return answer.strip().lower() in ("y", "yes")
 
 
-def ask(prompt, default=""):
+def ask(prompt: str, default: str = "") -> str:
     """
     Prompt for input. `default` pre-fills the line with editable text.
     Ctrl-C / Ctrl-D ask to confirm quitting instead of crashing; raises
@@ -56,12 +55,12 @@ def ask(prompt, default=""):
         return ask(prompt, default)
 
 
-def split_names(text):
+def split_names(text: str) -> list[str]:
     """Split comma-separated names, trimming spaces and dropping empty entries."""
     return [name.strip() for name in text.split(",") if name.strip()]
 
 
-def review_lines(lines, line_words=None):
+def review_lines(lines: list[str], line_words: list[list[Word]] | None = None) -> list[str]:
     """
     Step 1: decide what each line becomes (one artist, several, or nothing).
     `line_words` optionally gives each line's OCR words with positions, for a
@@ -69,7 +68,7 @@ def review_lines(lines, line_words=None):
     """
 
     total = len(lines)
-    decisions = [None] * total  # each entry: list of names for that line
+    decisions: list[list[str] | None] = [None] * total  # names for each line, once decided
 
     print(f"\n{RULE}")
     print(f"REVIEW: {total} lines. Turn each line into artist names.")
@@ -80,8 +79,9 @@ def review_lines(lines, line_words=None):
     while i < total:
         line = lines[i]
         print(f"\n[{i + 1}/{total}] {line}")
-        if decisions[i] is not None:
-            current = ", ".join(decisions[i]) if decisions[i] else "(deleted)"
+        decided = decisions[i]
+        if decided is not None:
+            current = ", ".join(decided) if decided else "(deleted)"
             print(f"  currently: {current}")
 
         command = ask("> ").strip()
@@ -137,13 +137,13 @@ def review_lines(lines, line_words=None):
             print("  deleted")
         i += 1
 
-    return [name for names in decisions for name in names]
+    return [name for names in decisions for name in names or []]
 
 
-def parse_position(argument, artists):
+def parse_position(argument: str | None, artists: list[str]) -> int | None:
     """Turn 'N' into a 0-based index, or print a message and return None."""
     try:
-        position = int(argument)
+        position = int(argument or "")
     except (TypeError, ValueError):
         print("  Give the artist's number, e.g. 'r 3'.")
         return None
@@ -153,7 +153,7 @@ def parse_position(argument, artists):
     return position - 1
 
 
-def print_final_list(artists):
+def print_final_list(artists: list[str]) -> None:
     print(f"\n{RULE}")
     print(f"FINAL LIST: {len(artists)} artists")
     width = len(str(len(artists)))
@@ -167,7 +167,7 @@ def print_final_list(artists):
     print(RULE)
 
 
-def review_final(artists):
+def review_final(artists: list[str]) -> list[str]:
     """
     Step 2: last pass over the whole list. Returns the list to save.
     Raises QuitReview if the operator quits without saving.
@@ -186,9 +186,9 @@ def review_final(artists):
         if key == "a":
             name = ask("  Artist name: ").strip()
             if name:
-                for index, existing in enumerate(artists, start=1):
+                for number, existing in enumerate(artists, start=1):
                     if same_name(existing, name):
-                        print(f"  Note: possible duplicate of {index}. {existing}")
+                        print(f"  Note: possible duplicate of {number}. {existing}")
                 artists.append(name)
                 print(f"  + {name} ({len(artists)})")
 
@@ -228,7 +228,9 @@ def review_final(artists):
             print(f"  Unknown command '{parts[0]}'. Type ? for help.")
 
 
-def run_review(lines, line_words=None):
+def run_review(
+    lines: list[str], line_words: list[list[Word]] | None = None
+) -> list[str] | None:
     """
     Full review: line by line, then the final list.
     Returns the reviewed artist list, or None if the operator quit.

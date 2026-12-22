@@ -15,8 +15,8 @@ import requests
 import spotipy
 
 import playlist
-from modules import errors, estimate, playlist_run, run_state
 from fake_spotify import LINEUP, FakeSpotify
+from modules import errors, estimate, playlist_run, run_state
 from modules.run_state import RunState
 
 # 4 matched artists (Alpha, Beta, Gamma, Delta) * TRACK_LIMIT 3.

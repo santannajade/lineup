@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 
 from fake_spotify import LINEUP
-from ocr_fixture import SAMPLE_OCR, record_sample_ocr, tesseract_installed
 from modules.run_state import RunInputs
+from ocr_fixture import SAMPLE_OCR, record_sample_ocr, tesseract_installed
 
 # Every setting playlist.py reads, set explicitly for each test. Loading .env
 # is also switched off (see isolated_env), so your real .env is never read.

@@ -16,7 +16,7 @@ class ArtistResult(StrEnum):
     ERROR = "error"  # Spotify refused a request for this artist
 
     @property
-    def is_matched(self):
+    def is_matched(self) -> bool:
         """True when the artist was found on Spotify, so its tracks were looked up."""
         return self in (ArtistResult.EXACT, ArtistResult.PICKED)
 

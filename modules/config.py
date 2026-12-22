@@ -11,7 +11,6 @@ from dotenv import load_dotenv
 
 from modules.errors import LineupError
 
-
 # The repo root (this file is in modules/). .env, relative cache paths and .runs
 # resolve from here, not from the folder a script is run from.
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -47,11 +46,11 @@ class Config:
     keep_awake: bool
 
 
-def client_id_is_set(client_id):
+def client_id_is_set(client_id: str) -> bool:
     return bool(client_id) and client_id != DEFAULT_CLIENT_ID
 
 
-def load_config(require_client_id=True):
+def load_config(require_client_id: bool = True) -> Config:
     """
     Read settings from .env (if present) and the environment.
     Variables already set in the shell take precedence over .env.

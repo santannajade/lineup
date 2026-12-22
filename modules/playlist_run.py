@@ -3,16 +3,18 @@
 import os
 import shutil
 import subprocess
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import requests
 import spotipy
 from spotipy.oauth2 import SpotifyOauthError
 
-from modules.config import RATE_LIMIT_MARKER
+from modules.config import RATE_LIMIT_MARKER, Config
 from modules.cover import prepare_cover
 from modules.enums import ArtistResult
 from modules.errors import EXIT_CANCELLED, LineupError, RateLimited
@@ -27,6 +29,8 @@ from modules.lineup_file import same_name
 from modules.run_state import (
     COVER_KEY,
     PLAYLIST_KEY,
+    Entry,
+    RunState,
     add_key,
     done_key,
     pick_key,
@@ -40,13 +44,14 @@ from modules.spotify_client import (
     MARKET,
     PLAYLISTS_PAGE_SIZE,
     SINGLES_PAGE_SIZE,
+    PacedSession,
     initialize_spotify,
     is_rate_limit,
     wait_with_countdown,
 )
 
 
-def start_keep_awake():
+def start_keep_awake() -> bool:
     """
     Keep the Mac from idle-sleeping while this process runs, using macOS's
     built-in caffeinate. `-w <pid>` makes caffeinate exit on its own when this
@@ -64,7 +69,7 @@ def start_keep_awake():
     return True
 
 
-def display_path(path):
+def display_path(path: str | Path) -> str:
     """A path relative to the current folder when it's inside it."""
     try:
         return str(Path(path).resolve().relative_to(Path.cwd()))
@@ -72,7 +77,7 @@ def display_path(path):
         return str(path)
 
 
-def playlist_refused(playlist):
+def playlist_refused(playlist: dict[str, Any]) -> LineupError:
     """
     The error that stops a run before any artist lookups: the playlist with
     this name belongs to someone else, and Spotify only lets you add tracks to
@@ -90,7 +95,9 @@ def playlist_refused(playlist):
     )
 
 
-def get_or_create_playlist(sp, user_id, playlist_name, description=""):
+def get_or_create_playlist(
+    sp: spotipy.Spotify, user_id: str, playlist_name: str, description: str = ""
+) -> tuple[dict[str, Any], bool]:
     """
     Find an existing playlist by name (case-insensitive) and check it's
     yours. Create one if there's no match.
@@ -144,13 +151,13 @@ def get_or_create_playlist(sp, user_id, playlist_name, description=""):
     return playlist, True
 
 
-def release_date_key(album):
+def release_date_key(album: dict[str, Any]) -> tuple[int, ...]:
     """Sort key for Spotify release dates (year, month or day precision)."""
     parts = [int(part) for part in album["release_date"].split("-")]
     return tuple((parts + [1, 1])[:3])
 
 
-def describe_result(entry):
+def describe_result(entry: Entry) -> str:
     result = ArtistResult(entry["result"])
     if result.is_matched:
         count = len(entry["tracks"])
@@ -162,7 +169,7 @@ def describe_result(entry):
     }[result]
 
 
-def run_progress(state):
+def run_progress(state: RunState) -> tuple[int, int, str | None]:
     """A saved run's progress: (artists done, artists skipped, next artist)."""
 
     lineup = state.inputs.lineup
@@ -173,7 +180,7 @@ def run_progress(state):
     return len(finished), len(skipped), next_name
 
 
-def progress_note(state):
+def progress_note(state: RunState) -> str:
     if state.exists():
         # Save again so the timer includes the time since the last logged step.
         state.save()
@@ -200,22 +207,22 @@ class PlaylistRun:
     countdown, the rate-limit log and the error messages name.
     """
 
-    def __init__(self, state, config):
+    def __init__(self, state: RunState, config: Config) -> None:
         self.state = state
         self.config = config
-        self.sp = None
-        self.session = None
+        self.sp: Any = None  # the spotipy client, once execute() signs in
+        self.session: PacedSession | None = None
         self.current_step = "starting"
-        self.estimate = None  # (low, high) requests, as print_intro showed them
+        self.estimate: tuple[int, int] | None = None  # (low, high), as print_intro showed it
 
-    def set_step(self, text):
+    def set_step(self, text: str) -> None:
         self.current_step = text
 
-    def wait(self, seconds):
+    def wait(self, seconds: float) -> None:
         """The pacing wait between requests, showing the step it's waiting to do."""
         wait_with_countdown(seconds, self.current_step)
 
-    def playlist_step(self, user_id):
+    def playlist_step(self, user_id: str) -> Entry:
         """Find or create the playlist once per run; a resumed run reuses the log."""
 
         entry = self.state.get(PLAYLIST_KEY)
@@ -235,7 +242,7 @@ class PlaylistRun:
             print(f"Playlist (from the saved run): {entry['name']}")
         return entry
 
-    def search_artist(self, index, artist_name):
+    def search_artist(self, index: int, artist_name: str) -> list[dict[str, Any]]:
         """Search Spotify for an artist; returns the candidates as {id, name}."""
 
         key = search_key(index)
@@ -255,7 +262,9 @@ class PlaylistRun:
             entry = self.state.record("search", key, artist=artist_name, candidates=candidates)
         return entry["candidates"]
 
-    def choose_artist(self, index, artist_name, candidates):
+    def choose_artist(
+        self, index: int, artist_name: str, candidates: list[dict[str, Any]]
+    ) -> tuple[dict[str, Any] | None, ArtistResult]:
         """
         An exact (case-insensitive) match is accepted automatically. Otherwise the
         top candidates are listed and the operator picks one or skips; that answer
@@ -301,7 +310,9 @@ class PlaylistRun:
         print(f"  Matched: {entry['choice']['name']}")
         return entry["choice"], ArtistResult.PICKED
 
-    def latest_single_tracks(self, index, artist, track_limit):
+    def latest_single_tracks(
+        self, index: int, artist: dict[str, Any], track_limit: int
+    ) -> list[str]:
         """
         Collect up to `track_limit` track URIs from an artist's newest singles.
 
@@ -312,7 +323,7 @@ class PlaylistRun:
         """
 
         artist_id = artist["id"]
-        track_uris = []
+        track_uris: list[str] = []
         page_number = 0
         next_url = None
 
@@ -378,7 +389,7 @@ class PlaylistRun:
 
         return track_uris
 
-    def process_artist(self, index, artist_name, track_limit):
+    def process_artist(self, index: int, artist_name: str, track_limit: int) -> Entry:
         """
         Look up one artist and collect its tracks, then log the artist as done.
         A per-artist Spotify error skips the artist (logged, so a resume doesn't
@@ -409,7 +420,7 @@ class PlaylistRun:
             artist=artist_name, result=how, match=artist, tracks=uris,
         )
 
-    def add_tracks_to_playlist(self, playlist_id, track_uris):
+    def add_tracks_to_playlist(self, playlist_id: str, track_uris: list[str]) -> None:
         """
         Add tracks to a playlist in batches of up to ADD_BATCH_SIZE. Each batch is
         logged once Spotify accepts it, so a resumed run skips it.
@@ -427,7 +438,7 @@ class PlaylistRun:
             self.state.record("add", key, batch=batch_number, count=len(batch))
             print(f"  Added tracks {start + 1}-{start + len(batch)} of {len(track_uris)}")
 
-    def cover_step(self, playlist):
+    def cover_step(self, playlist: Entry) -> None:
         """
         Upload --photo as the cover of a playlist this run created, once. A cover
         Spotify refuses (or a photo that's gone missing since the run started)
@@ -456,10 +467,11 @@ class PlaylistRun:
             return
         self.state.record("cover", COVER_KEY, ok=True)
 
-    def handle_rate_limit(self, error):
+    def handle_rate_limit(self, error: spotipy.SpotifyException) -> None:
         """Log the 429 and the wait Spotify asked for, then stop (no waiting here)."""
 
         raw = error.headers.get("Retry-After")
+        retry_after: int | None
         try:
             retry_after = int(float(raw))
             if retry_after < 0:
@@ -482,7 +494,7 @@ class PlaylistRun:
 
         saved = display_path(self.state.path)
         lines = [f"\n\nSpotify rate limit reached (429) while {self.current_step}."]
-        if not_before:
+        if not_before and retry_after is not None:
             lines.append(f"Spotify asked to wait {format_duration(retry_after)} "
                          f"(until {format_time(not_before)}). Progress saved to {saved}.")
             lines.append(f"Run the same command again after {format_time(not_before)} to resume.")
@@ -492,7 +504,7 @@ class PlaylistRun:
         lines.append("If this keeps happening, raise SPOTIFY_REQUEST_INTERVAL_SECONDS in .env.")
         raise RateLimited("\n".join(lines))
 
-    def run(self):
+    def run(self) -> None:
         """Run every step not done in the saved run, then print the summary."""
 
         self.state.start_timer()
@@ -503,7 +515,7 @@ class PlaylistRun:
         self.state.delete()
         self.print_summary(outcome)
 
-    def print_intro(self):
+    def print_intro(self) -> None:
         """How long the run should take, how to stop it, and keeping the Mac awake."""
 
         lineup = self.state.inputs.lineup
@@ -528,7 +540,7 @@ class PlaylistRun:
             else:
                 print("KEEP_AWAKE=1, but caffeinate isn't available; the Mac may sleep.")
 
-    def execute(self):
+    def execute(self) -> RunOutcome:
         """The steps: sign in, the playlist, each artist, adding tracks, the cover."""
 
         self.set_step("signing in")
@@ -559,7 +571,7 @@ class PlaylistRun:
                 )
             results.append(entry)
 
-        track_uris = []
+        track_uris: list[str] = []
         for entry in results:
             track_uris.extend(uri for uri in entry["tracks"] if uri not in track_uris)
 
@@ -571,7 +583,7 @@ class PlaylistRun:
         return RunOutcome(playlist=playlist, results=results, track_uris=track_uris)
 
     @contextmanager
-    def errors_stop_the_run(self):
+    def errors_stop_the_run(self) -> Iterator[None]:
         """
         Turn what stops the steps into a LineupError naming the step it
         stopped on, with progress saved. A rate limit records Spotify's wait;
@@ -600,7 +612,7 @@ class PlaylistRun:
             print(f"\n\nUnexpected error while {self.current_step}. {progress_note(self.state)}\n")
             raise
 
-    def print_summary(self, outcome):
+    def print_summary(self, outcome: RunOutcome) -> None:
         results = outcome.results
         matched = [e for e in results if ArtistResult(e["result"]).is_matched]
         skipped = [e for e in results if not ArtistResult(e["result"]).is_matched]
@@ -611,6 +623,8 @@ class PlaylistRun:
         print(f"Artists matched: {len(matched)}")
         print(f"Artists skipped: {len(skipped)}")
         print(f"Tracks added: {len(outcome.track_uris)}")
+        # Both are set by the time a run finishes: print_intro and execute come first.
+        assert self.estimate is not None and self.session is not None
         low, high = self.estimate
         print(f"Spotify requests sent: {self.session.request_count} (estimated {low}-{high})")
         print(f"Time running: {describe_elapsed(self.state)}")

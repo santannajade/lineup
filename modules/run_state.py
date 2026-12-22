@@ -16,6 +16,7 @@ running, summed over every session (the first run plus each resume). Time
 spent stopped between an interruption and a resume isn't counted.
 """
 
+import contextlib
 import json
 import os
 import tempfile
@@ -23,8 +24,12 @@ import time
 from dataclasses import MISSING, asdict, dataclass, fields
 from datetime import datetime
 from pathlib import Path
+from typing import Any, Self
 
 STATE_VERSION = 1
+
+# One logged operation, as saved in the state file.
+Entry = dict[str, Any]
 
 # Keys of the operations a run logs. Build them only with these, so a resume
 # looks up exactly the key the earlier session wrote.
@@ -32,27 +37,27 @@ PLAYLIST_KEY = "playlist"
 COVER_KEY = "cover"
 
 
-def search_key(index):
+def search_key(index: int) -> str:
     return f"search:{index}"
 
 
-def pick_key(index):
+def pick_key(index: int) -> str:
     return f"pick:{index}"
 
 
-def done_key(index):
+def done_key(index: int) -> str:
     return f"done:{index}"
 
 
-def singles_key(index, page):
+def singles_key(index: int, page: int) -> str:
     return f"singles:{index}:{page}"
 
 
-def tracks_key(index, album_id):
+def tracks_key(index: int, album_id: str) -> str:
     return f"tracks:{index}:{album_id}"
 
 
-def add_key(batch):
+def add_key(batch: int) -> str:
     return f"add:{batch}"
 
 
@@ -81,11 +86,11 @@ class RunInputs:
     track_limit_per_artist: int
     market: str
 
-    def to_dict(self):
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data):
+    def from_dict(cls, data: dict[str, Any]) -> Self:
         """Raises StateFileError naming the first required input that's missing."""
 
         for field in fields(cls):
@@ -94,11 +99,11 @@ class RunInputs:
         return cls(**{field.name: data[field.name] for field in fields(cls) if field.name in data})
 
 
-def now_iso():
+def now_iso() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
-def write_json_atomically(path, data):
+def write_json_atomically(path: Path, data: Any) -> None:
     """
     Write `data` to a temporary file next to `path`, then rename it over
     `path`. A crash or Ctrl-C mid-write leaves the old file intact.
@@ -114,16 +119,16 @@ def write_json_atomically(path, data):
             os.fsync(f.fileno())
         os.replace(tmp, path)
     except BaseException:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(tmp)
-        except OSError:
-            pass
         raise
 
 
 class RunState:
-    def __init__(self, path, inputs, started_at=None, operations=None,
-                 elapsed_seconds=0.0, sessions=0):
+    def __init__(
+        self, path: str | Path, inputs: RunInputs, started_at: str | None = None,
+        operations: list[Entry] | None = None, elapsed_seconds: float = 0.0, sessions: int = 0,
+    ) -> None:
         self.path = Path(path)
         self.inputs = inputs
         self.started_at = started_at or now_iso()
@@ -132,13 +137,13 @@ class RunState:
         # (a monotonic clock, so a system clock change can't skew it).
         self.elapsed_before = float(elapsed_seconds)
         self.sessions = sessions
-        self._session_start = None
+        self._session_start: float | None = None
         self._by_key = {
             entry["key"]: entry for entry in self.operations if "key" in entry
         }
 
     @classmethod
-    def load(cls, path):
+    def load(cls, path: str | Path) -> Self:
         try:
             data = json.loads(Path(path).read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
@@ -162,32 +167,32 @@ class RunState:
             data.get("elapsed_seconds", 0.0), data.get("sessions", 0),
         )
 
-    def start_timer(self):
+    def start_timer(self) -> None:
         """Start timing this session (a fresh run or a resume)."""
         self._session_start = time.monotonic()
         self.sessions += 1
 
-    def elapsed(self):
+    def elapsed(self) -> float:
         """Seconds spent running so far, over every session."""
         if self._session_start is None:
             return self.elapsed_before
         return self.elapsed_before + (time.monotonic() - self._session_start)
 
-    def exists(self):
+    def exists(self) -> bool:
         return self.path.exists()
 
-    def get(self, key):
+    def get(self, key: str) -> Entry | None:
         """The logged entry for `key`, or None if that operation hasn't run yet."""
         return self._by_key.get(key)
 
-    def latest(self, op):
+    def latest(self, op: str) -> Entry | None:
         """The most recent entry of type `op`, or None."""
         for entry in reversed(self.operations):
             if entry["op"] == op:
                 return entry
         return None
 
-    def record(self, op, key=None, **fields):
+    def record(self, op: str, key: str | None = None, **fields: Any) -> Entry:
         """Append a completed operation to the log and save straight away."""
 
         entry = {"at": now_iso(), "op": op}
@@ -200,7 +205,7 @@ class RunState:
         self.save()
         return entry
 
-    def save(self):
+    def save(self) -> None:
         write_json_atomically(self.path, {
             "version": STATE_VERSION,
             "inputs": self.inputs.to_dict(),
@@ -210,10 +215,10 @@ class RunState:
             "operations": self.operations,
         })
 
-    def delete(self):
+    def delete(self) -> None:
         self.path.unlink(missing_ok=True)
 
-    def last_saved(self):
+    def last_saved(self) -> str:
         return self.operations[-1]["at"] if self.operations else self.started_at
 
 
@@ -221,7 +226,7 @@ class RunState:
 # Spotify asked for is also kept in a small marker file that every run checks,
 # whichever lineup file it's for.
 
-def read_rate_limit(marker):
+def read_rate_limit(marker: str | Path) -> datetime | None:
     """The `not_before` time in the marker file, or None if there's none."""
     try:
         data = json.loads(Path(marker).read_text(encoding="utf-8"))
@@ -230,7 +235,7 @@ def read_rate_limit(marker):
         return None
 
 
-def write_rate_limit(marker, not_before):
+def write_rate_limit(marker: str | Path, not_before: datetime) -> None:
     write_json_atomically(Path(marker), {
         "not_before": not_before.isoformat(timespec="seconds"),
     })

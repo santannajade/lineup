@@ -6,6 +6,8 @@ Spotify sets.
 import math
 import sys
 import time
+from collections.abc import Callable
+from typing import Any
 
 import requests
 import spotipy
@@ -13,6 +15,15 @@ from spotipy.cache_handler import CacheFileHandler
 from spotipy.oauth2 import SpotifyPKCE
 from urllib3.util.retry import Retry
 
+from modules.config import Config
+
+# What the login may do. Playlists are created public: Spotify ignores a request
+# for a private one (see get_or_create_playlist), so the login can change both kinds.
+SCOPE = (
+    "user-library-read playlist-read-private "
+    "playlist-modify-public playlist-modify-private "
+    "ugc-image-upload"  # the playlist cover (--photo)
+)
 
 # Retries for connection errors and server errors, the same counts spotipy's own
 # session uses.
@@ -44,12 +55,15 @@ class PacedSession(requests.Session):
     counts toward the wait. `wait(seconds)` does the waiting.
     """
 
-    def __init__(self, interval=0, wait=time.sleep, backoff_factor=0.3):
+    def __init__(
+        self, interval: float = 0, wait: Callable[[float], None] = time.sleep,
+        backoff_factor: float = 0.3,
+    ) -> None:
         super().__init__()
         self.interval = interval
         self.wait = wait
         self.request_count = 0
-        self._last_request_end = None
+        self._last_request_end: float | None = None
 
         # Server errors are retried, but 429 (rate limited) and 503 are not:
         # those can carry a Retry-After of minutes or hours, and this script
@@ -70,7 +84,7 @@ class PacedSession(requests.Session):
         self.mount("http://", adapter)
         self.mount("https://", adapter)
 
-    def request(self, *args, **kwargs):
+    def request(self, *args: Any, **kwargs: Any) -> requests.Response:
         if self._last_request_end is not None:
             remaining = self.interval - (time.monotonic() - self._last_request_end)
             if remaining > 0:
@@ -83,7 +97,7 @@ class PacedSession(requests.Session):
             self._last_request_end = time.monotonic()
 
 
-def wait_with_countdown(seconds, step):
+def wait_with_countdown(seconds: float, step: str) -> None:
     """
     Sleep for `seconds`. In a terminal, show a countdown on one line naming
     what the next request is for (`step`), cleared afterwards; otherwise
@@ -108,20 +122,14 @@ def wait_with_countdown(seconds, step):
         print("\r" + " " * len(message) + "\r", end="", flush=True)
 
 
-def initialize_spotify(config, wait=time.sleep):
+def initialize_spotify(
+    config: Config, wait: Callable[[float], None] = time.sleep
+) -> tuple[spotipy.Spotify, PacedSession, str]:
     """
     Sign in and return (client, its PacedSession, Spotify user ID). The
     session's request_count is the number of Web API requests sent.
     `wait(seconds)` does the pacing waits.
     """
-
-    # Playlists are created public: Spotify ignores a request for a private one
-    # (see get_or_create_playlist), so the login can change both kinds.
-    SCOPE = (
-        "user-library-read playlist-read-private "
-        "playlist-modify-public playlist-modify-private "
-        "ugc-image-upload"  # the playlist cover (--photo)
-    )
 
     # Initialize OAuth / PKCE authentication.
     # The login token is saved to config.cache_path and reused on later runs.
@@ -145,7 +153,7 @@ def initialize_spotify(config, wait=time.sleep):
     return sp, session, user["id"]
 
 
-def is_rate_limit(error):
+def is_rate_limit(error: BaseException) -> bool:
     # A real 429 response keeps its headers. spotipy also reports running out
     # of retries on server errors as a 429, but without headers; that isn't a
     # rate limit.

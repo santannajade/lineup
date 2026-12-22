@@ -167,6 +167,13 @@ Runs the test suite with pytest (installed by `make install`). The tests send no
 Spotify and ignore your `.env` and saved login: they use their own settings and temporary
 folders.
 
+```bash
+make lint
+```
+
+Checks the code with ruff (lint rules and import order) and mypy (type hints). Every function
+in the scripts and `modules/` has type hints; the tests don't need them.
+
 The OCR tests replace Tesseract with its recorded output for the sample poster
 (`tests/fixtures/sample_ocr.json`), so they run the same everywhere. One test also runs the
 real Tesseract on the sample, and is skipped if Tesseract isn't installed. After upgrading

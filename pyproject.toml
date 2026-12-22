@@ -16,8 +16,32 @@ package = false # these are scripts, not an installable library
 
 [dependency-groups]
 dev = [
-    "pytest>=9.2.0", # test runner (make test)
+    "mypy>=2.5.0",                     # type checker (make lint), like tsc --noEmit
+    "pytest>=9.2.0",                   # test runner (make test)
+    "ruff>=0.17.8",                    # linter (make lint), like eslint
+    "types-requests>=2.33.0.20261030", # type information for requests, like @types/...
 ]
+
+[tool.ruff]
+line-length = 100
+src = [".", "tests"] # local code: the scripts, modules/ and the test helpers
+
+[tool.ruff.lint]
+# The defaults, plus import order (I), naming (N) and simplifications (SIM).
+extend-select = ["I", "N", "SIM"]
+# Exceptions used as signals (RateLimited, QuitReview) read better without "Error".
+ignore = ["N818"]
+
+[tool.mypy]
+files = ["ocr.py", "review.py", "playlist.py", "modules"]
+disallow_untyped_defs = true # every function in the code has type hints
+check_untyped_defs = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+# These ship no type information.
+module = ["spotipy.*", "pytesseract.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

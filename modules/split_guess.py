@@ -17,7 +17,6 @@ Rules, in order:
 from dataclasses import dataclass
 from statistics import median
 
-
 # Words within a name sit about 0.35x the text height apart on the sample
 # poster; separate names about 1.25x. 0.7 splits comfortably between the two.
 GAP_RATIO = 0.7
@@ -33,35 +32,41 @@ class Word:
     height: int | None = None
 
 
-def words_from_text(line):
+def words_from_text(line: str) -> list[Word]:
     """Words for a line with no position data (split on spaces)."""
     return [Word(text) for text in line.split()]
 
 
-def guess_names(words):
+def gap(left: Word, right: Word) -> int:
+    """Pixels between two words on a line; both must have positions."""
+    assert left.left is not None and left.width is not None and right.left is not None
+    return right.left - (left.left + left.width)
+
+
+def guess_names(words: list[Word]) -> list[str]:
     """Return the best-guess list of names for one line of words."""
 
     has_layout = bool(words) and all(
         word.left is not None and word.width is not None and word.height
         for word in words
     )
-    threshold = GAP_RATIO * median(w.height for w in words) if has_layout else None
+    heights = [word.height for word in words if word.height]
+    threshold = GAP_RATIO * median(heights) if has_layout else None
 
-    names = []
-    current = []
+    names: list[str] = []
+    current: list[str] = []
 
-    def end_name():
+    def end_name() -> None:
         if current:
             names.append(" ".join(current))
             current.clear()
 
     previous = None
     for word in words:
-        if previous is not None:
-            if threshold is None:
-                end_name()
-            elif word.left - (previous.left + previous.width) > threshold:
-                end_name()
+        if previous is not None and (
+            threshold is None or gap(previous, word) > threshold
+        ):
+            end_name()
         previous = word
 
         if word.text.casefold() in SEPARATOR_WORDS:

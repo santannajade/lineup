@@ -2,7 +2,6 @@
 environment is isolated from your real .env."""
 
 import importlib
-import os
 
 import pytest
 

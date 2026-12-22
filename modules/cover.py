@@ -2,9 +2,9 @@
 
 import base64
 import io
+from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
-
 
 # Spotify's limit for a playlist cover: a Base64-encoded JPEG of at most 256 KB.
 COVER_MAX_BYTES = 256 * 1000
@@ -13,7 +13,7 @@ COVER_MAX_BYTES = 256 * 1000
 COVER_START_SIZE = 1000
 
 
-def prepare_cover(path):
+def prepare_cover(path: str | Path) -> str:
     """
     Turn an image file into the Base64 JPEG text Spotify wants for a playlist
     cover, shrinking it until it's under COVER_MAX_BYTES. Raises ValueError
@@ -21,8 +21,8 @@ def prepare_cover(path):
     """
 
     try:
-        with Image.open(path) as image:
-            image = image.convert("RGB")
+        with Image.open(path) as opened:
+            image = opened.convert("RGB")
     except FileNotFoundError:
         raise ValueError(f"photo not found: {path}") from None
     except (UnidentifiedImageError, OSError) as e:
