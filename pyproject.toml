@@ -8,7 +8,9 @@ dependencies = [
     "prompt-toolkit>=3.0.53", # interactive prompts with pre-filled, editable text
     "pytesseract>=0.3.13",    # Python wrapper for the tesseract binary
     "python-dotenv>=1.2.4",   # loads .env into os.environ
+    "requests>=2.25.0",       # HTTP session for pacing Spotify requests (floor matches spotipy's)
     "spotipy>=2.26.0",        # Spotify Web API client
+    "urllib3>=1.26.0",        # retry rules for that session (floor matches spotipy's)
 ]
 
 [tool.uv]

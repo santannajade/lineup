@@ -350,7 +350,9 @@ dependencies = [
     { name = "prompt-toolkit" },
     { name = "pytesseract" },
     { name = "python-dotenv" },
+    { name = "requests" },
     { name = "spotipy" },
+    { name = "urllib3" },
 ]
 
 [package.dev-dependencies]
@@ -367,7 +369,9 @@ requires-dist = [
     { name = "prompt-toolkit", specifier = ">=3.0.53" },
     { name = "pytesseract", specifier = ">=0.3.13" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
+    { name = "requests", specifier = ">=2.25.0" },
     { name = "spotipy", specifier = ">=2.26.0" },
+    { name = "urllib3", specifier = ">=1.26.0" },
 ]
 
 [package.metadata.requires-dev]
