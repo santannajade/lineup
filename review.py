@@ -14,6 +14,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from modules.errors import EXIT_ERROR
 from modules.lineup_file import print_saved, read_lineup, save_lineup
 from modules.review_flow import run_review
 from modules.terminal import confirm_overwrite, is_interactive
@@ -45,11 +46,11 @@ def main(argv: list[str] | None = None) -> None:
 
     if not args.lineup_file.is_file():
         print(f"Error: Lineup file not found: {args.lineup_file}")
-        sys.exit(1)
+        sys.exit(EXIT_ERROR)
 
     if not is_interactive():
         print("Error: Reviewing a lineup needs an interactive terminal.")
-        sys.exit(1)
+        sys.exit(EXIT_ERROR)
 
     output = args.output or args.lineup_file
     if output != args.lineup_file and not confirm_overwrite(output):

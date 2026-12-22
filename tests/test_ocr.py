@@ -180,11 +180,12 @@ def test_tesseract_timeout(run_ocr, monkeypatch, output):
     assert "OCR processing error: Tesseract process timeout" in out
 
 
-def test_unexpected_error(run_ocr, monkeypatch, output):
+def test_an_unexpected_error_propagates_with_its_traceback(run_ocr, monkeypatch, capsys, output):
     tesseract_raises(monkeypatch, ValueError("boom"))
-    code, out = run_ocr(SAMPLE_IMAGE, "--output", output)
-    assert code == 1
-    assert "Unexpected error: boom" in out
+    with pytest.raises(ValueError, match="boom"):
+        run_ocr(SAMPLE_IMAGE, "--output", output)
+    assert "Unexpected error" not in capsys.readouterr().out
+    assert not output.exists()
 
 
 # --- The split guess on real positions ----------------------------------------

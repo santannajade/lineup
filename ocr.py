@@ -7,6 +7,7 @@ from typing import Any
 import pytesseract
 from PIL import Image, UnidentifiedImageError
 
+from modules.errors import EXIT_ERROR, EXIT_OK
 from modules.lineup_file import print_saved, save_lineup
 from modules.review_flow import run_review
 from modules.split_guess import Word
@@ -97,11 +98,11 @@ def main(argv: list[str] | None = None) -> None:
     # Validate image path.
     if not args.image_path.exists():
         print(f"Error: Image not found: {args.image_path}")
-        sys.exit(1)
+        sys.exit(EXIT_ERROR)
 
     if not args.image_path.is_file():
         print(f"Error: Not a file: {args.image_path}")
-        sys.exit(1)
+        sys.exit(EXIT_ERROR)
 
     # Decide where the lineup goes, and check for an existing file before
     # doing any work, so a declined overwrite doesn't waste a review.
@@ -109,7 +110,7 @@ def main(argv: list[str] | None = None) -> None:
     if not confirm_overwrite(output):
         print("Nothing saved.")
         # Declining is not an error; refusing to overwrite without a terminal is.
-        sys.exit(0 if is_interactive() else 1)
+        sys.exit(EXIT_OK if is_interactive() else EXIT_ERROR)
 
     try:
         # Load image.
@@ -157,22 +158,18 @@ def main(argv: list[str] | None = None) -> None:
 
     except UnidentifiedImageError:
         print("Error: The supplied file could not be identified as an image.")
-        sys.exit(1)
+        sys.exit(EXIT_ERROR)
 
     except pytesseract.TesseractNotFoundError:
         print(
             "Error: Tesseract executable not found. "
             "Check your installation or provide --tesseract."
         )
-        sys.exit(1)
+        sys.exit(EXIT_ERROR)
 
     except RuntimeError as e:
         print(f"OCR processing error: {e}")
-        sys.exit(1)
-
-    except Exception as e:  # noqa: BLE001
-        print(f"Unexpected error: {e}")
-        sys.exit(1)
+        sys.exit(EXIT_ERROR)
 
     # Human-in-the-loop review, unless skipped or there's no terminal to ask in.
     if args.no_review:
