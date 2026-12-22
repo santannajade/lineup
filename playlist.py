@@ -20,7 +20,7 @@ from modules.estimate import (
     format_time,
     request_estimate,
 )
-from modules.lineup_file import duplicate_groups
+from modules.lineup_file import duplicate_groups, read_lineup
 from modules.playlist_run import PlaylistRun, display_path, run_progress
 from modules.run_state import (
     PLAYLIST_KEY,
@@ -361,12 +361,7 @@ def run_command(args):
     if not args.lineup.exists() or not args.lineup.is_file():
         raise LineupError(f"Error: Lineup file not found: {args.lineup}")
 
-    # Read artist names (one per line)
-    artists = [
-        line.strip()
-        for line in args.lineup.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
+    artists = read_lineup(args.lineup)
 
     if not artists:
         raise LineupError("Error: No artist names found in file.")

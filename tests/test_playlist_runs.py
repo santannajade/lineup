@@ -151,6 +151,18 @@ def test_dry_run_without_duplicates_has_no_note(harness):
     assert "listed more than once" not in out
 
 
+@pytest.mark.parametrize("content", ["", "  \n\n\t\n"])
+def test_an_empty_lineup_stops_before_any_request(harness, tmp_path, content):
+    lineup = tmp_path / "empty.txt"
+    lineup.write_text(content)
+    fake = FakeSpotify()
+    code, out = harness.run(fake, lineup=lineup)
+    assert code == errors.EXIT_ERROR, out
+    assert "No artist names found" in out
+    assert fake.calls == []
+    assert not harness.state_path.exists()
+
+
 def test_dry_run_sends_nothing_and_saves_nothing(harness):
     fake = FakeSpotify()
     code, out = harness.run(fake, ["--dry-run"])
