@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import requests
 import spotipy
@@ -467,7 +467,7 @@ class PlaylistRun:
             return
         self.state.record("cover", COVER_KEY, ok=True)
 
-    def handle_rate_limit(self, error: spotipy.SpotifyException) -> None:
+    def handle_rate_limit(self, error: spotipy.SpotifyException) -> NoReturn:
         """Log the 429 and the wait Spotify asked for, then stop (no waiting here)."""
 
         raw = error.headers.get("Retry-After")
