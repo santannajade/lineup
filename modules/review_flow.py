@@ -9,7 +9,7 @@ saving. Used by ocr.py after extraction and by review.py on a lineup file.
 # pre-fill a prompt with editable text. prompt_toolkit can (default=...).
 from prompt_toolkit import prompt as toolkit_prompt
 
-from modules.lineup_file import duplicate_groups
+from modules.lineup_file import duplicate_groups, same_name
 from modules.split_guess import guess_names, words_from_text
 
 
@@ -187,7 +187,7 @@ def review_final(artists):
             name = ask("  Artist name: ").strip()
             if name:
                 for index, existing in enumerate(artists, start=1):
-                    if existing.casefold() == name.casefold():
+                    if same_name(existing, name):
                         print(f"  Note: possible duplicate of {index}. {existing}")
                 artists.append(name)
                 print(f"  + {name} ({len(artists)})")

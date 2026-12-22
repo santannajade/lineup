@@ -1,6 +1,6 @@
 """modules/lineup_file.py: reading and saving lineup files, and spotting duplicates."""
 
-from modules.lineup_file import duplicate_groups, read_lineup, save_lineup
+from modules.lineup_file import duplicate_groups, read_lineup, same_name, save_lineup
 
 
 def test_duplicate_groups_ignore_case():
@@ -10,6 +10,11 @@ def test_duplicate_groups_ignore_case():
 
 def test_no_duplicates():
     assert duplicate_groups(["Air", "Justice"]) == []
+
+
+def test_same_name_ignores_case_and_surrounding_spaces():
+    assert same_name(" Gamma ", "gamma")
+    assert not same_name("Gamma", "Gamma Ray")
 
 
 def test_lineup_file_round_trip(tmp_path):

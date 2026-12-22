@@ -106,6 +106,13 @@ def test_a_runs_pacing_wait_names_its_current_step(monkeypatch, capsys, tmp_path
     assert "(pacing: listing singles for Alpha in 1s)" in capsys.readouterr().out
 
 
+def test_a_saved_exact_result_still_counts_as_matched(saved_before_run_inputs):
+    # The fixture's first artist was saved as "result": "exact" before ArtistResult existed.
+    state = RunState.load(saved_before_run_inputs)
+    assert playlist_run.run_progress(state) == (1, 0, "Beta")
+    assert playlist_run.describe_result(state.get("done:0")) == "Alpha, 3 tracks"
+
+
 # --- check_description (DESCRIPTION) ---------------------------------------
 
 @pytest.mark.parametrize("text", [

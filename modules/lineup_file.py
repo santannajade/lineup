@@ -9,6 +9,11 @@ def duplicate_groups(artists):
     return [group for group in positions.values() if len(group) > 1]
 
 
+def same_name(a, b):
+    """True when two names match, ignoring case and surrounding spaces."""
+    return a.strip().casefold() == b.strip().casefold()
+
+
 def read_lineup(path):
     """Read non-empty, trimmed lines from a lineup file."""
     return [

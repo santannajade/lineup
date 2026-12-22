@@ -20,7 +20,7 @@ from modules.estimate import (
     format_time,
     request_estimate,
 )
-from modules.lineup_file import duplicate_groups, read_lineup
+from modules.lineup_file import duplicate_groups, read_lineup, same_name
 from modules.playlist_run import PlaylistRun, display_path, run_progress
 from modules.run_state import (
     PLAYLIST_KEY,
@@ -152,7 +152,7 @@ def ask_resume(state, args, config):
         print(f'Resuming keeps appending songs to the existing playlist "{playlist_name}".')
     else:
         print(f'Resuming creates or appends to the playlist "{playlist_name}".')
-    if args.playlist.strip().casefold() != playlist_name.strip().casefold():
+    if not same_name(args.playlist, playlist_name):
         print(f'(You asked for "{args.playlist}": answer n to discard the saved run and start that.)')
 
     if args.resume:

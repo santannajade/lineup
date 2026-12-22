@@ -194,6 +194,7 @@ git diff tests/fixtures
 | `modules/terminal.py` | Asks before overwriting a file, when there's a terminal to ask in. |
 | `modules/split_guess.py` | Guesses where names split on an OCR line, for the review step. |
 | `modules/errors.py` | The errors that stop a script, and its exit codes. |
+| `modules/enums.py` | Enums the modules share, like how each artist in a run ended up. |
 | `samples/` | The sample poster and its reviewed lineup (`fresh_start_2027`), a 3-artist lineup for quick real playlist runs (`small_lineup.txt`), and three harder posters kept for OCR tuning. |
 | `tests/` | The test suite (`make test`) and the recorded OCR output it uses (`tests/fixtures/`). |
 

@@ -27,6 +27,8 @@ See README.md for what this does, setup, the make commands and configuration.
 - Structured data that's passed around or saved (settings, run inputs) is a dataclass, not a
   free-form dict.
 - Modules are named for one domain (`lineup_file`, `terminal`, `spotify_client`). No catch-all
-  utils module.
+  utils module; shared enums live in `modules/enums.py`.
+- A rule used in more than one place (name matching, what counts as a matched artist) is one
+  named helper or enum, not repeated inline.
 - No root script imports another root script; anything two scripts need lives in `modules/`.
   A test checks this (`tests/test_structure.py`).

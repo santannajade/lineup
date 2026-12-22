@@ -14,6 +14,7 @@ from spotipy.oauth2 import SpotifyOauthError
 
 from modules.config import RATE_LIMIT_MARKER
 from modules.cover import prepare_cover
+from modules.enums import ArtistResult
 from modules.errors import EXIT_CANCELLED, LineupError, RateLimited
 from modules.estimate import (
     describe_elapsed,
@@ -22,6 +23,7 @@ from modules.estimate import (
     format_time,
     request_estimate,
 )
+from modules.lineup_file import same_name
 from modules.run_state import (
     COVER_KEY,
     PLAYLIST_KEY,
@@ -106,7 +108,7 @@ def get_or_create_playlist(sp, user_id, playlist_name, description=""):
 
     while playlists:
         for playlist in playlists["items"]:
-            if playlist["name"].strip().casefold() == playlist_name.strip().casefold():
+            if same_name(playlist["name"], playlist_name):
                 print(f"Found existing playlist: {playlist['name']}")
                 if playlist["owner"]["id"] != user_id:
                     raise playlist_refused(playlist)
@@ -140,15 +142,15 @@ def release_date_key(album):
 
 
 def describe_result(entry):
-    result = entry["result"]
-    if result in ("exact", "picked"):
+    result = ArtistResult(entry["result"])
+    if result.is_matched:
         count = len(entry["tracks"])
         return f"{entry['match']['name']}, {count} track{'s' if count != 1 else ''}"
     return {
-        "not_found": "not found on Spotify",
-        "skipped": "skipped by you",
-        "error": "Spotify error",
-    }.get(result, result)
+        ArtistResult.NOT_FOUND: "not found on Spotify",
+        ArtistResult.SKIPPED: "skipped by you",
+        ArtistResult.ERROR: "Spotify error",
+    }[result]
 
 
 def run_progress(state):
@@ -157,7 +159,7 @@ def run_progress(state):
     lineup = state.inputs.lineup
     done = [state.get(done_key(i)) for i in range(len(lineup))]
     finished = [entry for entry in done if entry is not None]
-    skipped = [entry for entry in finished if entry["result"] not in ("exact", "picked")]
+    skipped = [entry for entry in finished if not ArtistResult(entry["result"]).is_matched]
     next_name = next((lineup[i] for i, entry in enumerate(done) if entry is None), None)
     return len(finished), len(skipped), next_name
 
@@ -249,18 +251,17 @@ class PlaylistRun:
         top candidates are listed and the operator picks one or skips; that answer
         is logged, so a resumed run doesn't ask again.
 
-        Returns (artist {id, name} or None, how): how is exact, picked, skipped
-        or not_found.
+        Returns (artist {id, name} or None, how), where how is an ArtistResult.
         """
 
         if not candidates:
             print("  No Spotify results found. Skipping.")
-            return None, "not_found"
+            return None, ArtistResult.NOT_FOUND
 
         for candidate in candidates:
-            if candidate["name"].strip().casefold() == artist_name.strip().casefold():
+            if same_name(candidate["name"], artist_name):
                 print(f"  Matched: {candidate['name']}")
-                return candidate, "exact"
+                return candidate, ArtistResult.EXACT
 
         key = pick_key(index)
         entry = self.state.get(key)
@@ -285,10 +286,10 @@ class PlaylistRun:
 
         if entry["choice"] is None:
             print("  Skipping artist.")
-            return None, "skipped"
+            return None, ArtistResult.SKIPPED
 
         print(f"  Matched: {entry['choice']['name']}")
-        return entry["choice"], "picked"
+        return entry["choice"], ArtistResult.PICKED
 
     def latest_single_tracks(self, index, artist, track_limit):
         """
@@ -385,7 +386,7 @@ class PlaylistRun:
             print(f"  Spotify error: {e}")
             return self.state.record(
                 "artist_done", done_key(index),
-                artist=artist_name, result="error", error=str(e), tracks=[],
+                artist=artist_name, result=ArtistResult.ERROR, error=str(e), tracks=[],
             )
 
         if not uris:
@@ -587,8 +588,8 @@ class PlaylistRun:
 
     def print_summary(self, outcome):
         results = outcome.results
-        matched = [e for e in results if e["result"] in ("exact", "picked")]
-        skipped = [e for e in results if e["result"] not in ("exact", "picked")]
+        matched = [e for e in results if ArtistResult(e["result"]).is_matched]
+        skipped = [e for e in results if not ArtistResult(e["result"]).is_matched]
 
         print("\n" + "=" * 60)
         print("PLAYLIST POPULATION COMPLETE")
