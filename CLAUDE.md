@@ -15,3 +15,5 @@ See README.md for what this does, setup, the make commands and configuration.
 
 - Raise `LineupError` (from `modules/errors.py`) instead of calling `sys.exit`. Only a script's
   `main()` exits, using the exit codes in `modules/errors.py`.
+- Structured data that's passed around or saved (settings, run inputs) is a dataclass, not a
+  free-form dict.

@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "inputs": {
+    "lineup_file": "lineup.txt",
+    "lineup_file_resolved": "lineup.txt",
+    "lineup": [
+      "Alpha",
+      "Beta",
+      "Gamma",
+      "Nobody",
+      "Delta"
+    ],
+    "playlist_name": "Test PL",
+    "description": "Generated from lineup.txt",
+    "custom_description": false,
+    "photo": null,
+    "track_limit_per_artist": 3,
+    "market": "US"
+  },
+  "started_at": "2026-12-22T15:01:21",
+  "elapsed_seconds": 0.0,
+  "sessions": 1,
+  "operations": [
+    {
+      "at": "2026-12-22T15:01:21",
+      "op": "playlist",
+      "key": "playlist",
+      "id": "pl1",
+      "name": "Test PL",
+      "url": "https://x/pl1",
+      "created": true
+    },
+    {
+      "at": "2026-12-22T15:01:21",
+      "op": "search",
+      "key": "search:0",
+      "artist": "Alpha",
+      "candidates": [
+        {
+          "id": "a1",
+          "name": "Alpha"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-22T15:01:21",
+      "op": "singles",
+      "key": "singles:0:0",
+      "artist": "Alpha",
+      "page": 0,
+      "singles": [
+        {
+          "id": "a1-old",
+          "name": "Old",
+          "release_date": "2020-01-01"
+        },
+        {
+          "id": "a1-new",
+          "name": "New",
+          "release_date": "2026"
+        }
+      ],
+      "next": null
+    },
+    {
+      "at": "2026-12-22T15:01:21",
+      "op": "single_tracks",
+      "key": "tracks:0:a1-new",
+      "artist": "Alpha",
+      "album_id": "a1-new",
+      "tracks": [
+        {
+          "uri": "spotify:track:a1-new-0",
+          "name": "a1-new 0"
+        },
+        {
+          "uri": "spotify:track:a1-new-1",
+          "name": "a1-new 1"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-22T15:01:21",
+      "op": "single_tracks",
+      "key": "tracks:0:a1-old",
+      "artist": "Alpha",
+      "album_id": "a1-old",
+      "tracks": [
+        {
+          "uri": "spotify:track:a1-old-0",
+          "name": "a1-old 0"
+        },
+        {
+          "uri": "spotify:track:a1-old-1",
+          "name": "a1-old 1"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-22T15:01:21",
+      "op": "artist_done",
+      "key": "done:0",
+      "artist": "Alpha",
+      "result": "exact",
+      "match": {
+        "id": "a1",
+        "name": "Alpha"
+      },
+      "tracks": [
+        "spotify:track:a1-new-0",
+        "spotify:track:a1-new-1",
+        "spotify:track:a1-old-0"
+      ]
+    }
+  ]
+}

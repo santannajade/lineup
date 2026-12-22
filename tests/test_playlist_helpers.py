@@ -15,11 +15,11 @@ def test_format_duration(seconds, text):
     assert playlist.format_duration(seconds) == text
 
 
-def test_describe_elapsed_mentions_sessions_after_a_resume(tmp_path):
-    state = RunState(tmp_path / "s.json", {}, elapsed_seconds=8040, sessions=3)
+def test_describe_elapsed_mentions_sessions_after_a_resume(tmp_path, run_inputs):
+    state = RunState(tmp_path / "s.json", run_inputs, elapsed_seconds=8040, sessions=3)
     assert playlist.describe_elapsed(state) == "2h 14m over 3 sessions"
 
-    first = RunState(tmp_path / "s.json", {}, elapsed_seconds=90, sessions=1)
+    first = RunState(tmp_path / "s.json", run_inputs, elapsed_seconds=90, sessions=1)
     assert playlist.describe_elapsed(first) == "1m 30s"
 
 

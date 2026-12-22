@@ -397,6 +397,37 @@ def test_an_error_at_the_add_step_exits_1_and_keeps_progress(harness):
     assert harness.state_path.exists()
 
 
+def write_saved_before_run_inputs(harness, fixture, drop=None):
+    """Save the pre-RunInputs fixture as this harness's interrupted run."""
+    data = json.loads(fixture.read_text())
+    data["inputs"]["lineup_file"] = str(harness.lineup)
+    data["inputs"]["lineup_file_resolved"] = str(harness.lineup.resolve())
+    if drop:
+        del data["inputs"][drop]
+    harness.state_path.parent.mkdir(parents=True, exist_ok=True)
+    harness.state_path.write_text(json.dumps(data))
+
+
+def test_a_run_saved_before_run_inputs_resumes(harness, expected_tracks, saved_before_run_inputs):
+    write_saved_before_run_inputs(harness, saved_before_run_inputs)
+    resumed = FakeSpotify()
+    code, out = harness.run(resumed, answers=["y", "1"])
+    assert code == 0, out
+    assert "search:artist:Alpha" not in resumed.calls  # done in the saved run
+    assert resumed.added == expected_tracks
+
+
+def test_a_saved_run_missing_an_input_stops_before_any_request(harness, saved_before_run_inputs):
+    write_saved_before_run_inputs(harness, saved_before_run_inputs, drop="market")
+    fake = FakeSpotify()
+    code, out = harness.run(fake)
+    assert code == errors.EXIT_ERROR, out
+    assert "the saved inputs have no 'market'" in out
+    assert "to start over" in out
+    assert fake.calls == []
+    assert harness.state_path.exists()
+
+
 def test_a_corrupt_state_file_is_reported(harness):
     harness.state_path.parent.mkdir(parents=True)
     harness.state_path.write_text("{not json")

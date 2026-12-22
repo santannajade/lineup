@@ -20,9 +20,18 @@ from urllib3.util.retry import Retry
 
 from modules.errors import EXIT_CANCELLED, LineupError, RateLimited
 from run_state import (
+    COVER_KEY,
+    PLAYLIST_KEY,
+    RunInputs,
     RunState,
     StateFileError,
+    add_key,
+    done_key,
+    pick_key,
     read_rate_limit,
+    search_key,
+    singles_key,
+    tracks_key,
     write_rate_limit,
 )
 
@@ -481,14 +490,14 @@ def get_or_create_playlist(sp, user_id, playlist_name, description=""):
 def playlist_step(sp, state, user_id):
     """Find or create the playlist once per run; a resumed run reuses the log."""
 
-    entry = state.get("playlist")
+    entry = state.get(PLAYLIST_KEY)
     if entry is None:
         set_step("finding the playlist")
         playlist, created = get_or_create_playlist(
-            sp, user_id, state.inputs["playlist_name"], state.inputs["description"]
+            sp, user_id, state.inputs.playlist_name, state.inputs.description
         )
         entry = state.record(
-            "playlist", "playlist",
+            "playlist", PLAYLIST_KEY,
             id=playlist["id"],
             name=playlist["name"],
             url=playlist["external_urls"]["spotify"],
@@ -502,7 +511,7 @@ def playlist_step(sp, state, user_id):
 def search_artist(sp, state, index, artist_name):
     """Search Spotify for an artist; returns the candidates as {id, name}."""
 
-    key = f"search:{index}"
+    key = search_key(index)
     entry = state.get(key)
     if entry is None:
         set_step(f"searching for {artist_name}")
@@ -539,7 +548,7 @@ def choose_artist(state, index, artist_name, candidates):
             print(f"  Matched: {candidate['name']}")
             return candidate, "exact"
 
-    key = f"pick:{index}"
+    key = pick_key(index)
     entry = state.get(key)
     if entry is None:
         shown = candidates[:5]
@@ -590,7 +599,7 @@ def latest_single_tracks(sp, state, index, artist, track_limit):
     next_url = None
 
     while len(track_uris) < track_limit:
-        key = f"singles:{index}:{page_number}"
+        key = singles_key(index, page_number)
         page = state.get(key)
         if page is None:
             set_step(f"listing singles for {artist['name']}")
@@ -618,8 +627,8 @@ def latest_single_tracks(sp, state, index, artist, track_limit):
             if len(track_uris) >= track_limit:
                 break
 
-            tracks_key = f"tracks:{index}:{single['id']}"
-            tracks = state.get(tracks_key)
+            single_key = tracks_key(index, single["id"])
+            tracks = state.get(single_key)
             if tracks is None:
                 set_step(f"looking up the single \"{single['name']}\" by {artist['name']}")
                 result = sp.album_tracks(single["id"], limit=50, market=MARKET)
@@ -629,7 +638,7 @@ def latest_single_tracks(sp, state, index, artist, track_limit):
                     if artist_id in {a["id"] for a in t["artists"]}
                 ]
                 tracks = state.record(
-                    "single_tracks", tracks_key,
+                    "single_tracks", single_key,
                     artist=artist["name"], album_id=single["id"], tracks=credited,
                 )
 
@@ -672,7 +681,7 @@ def process_artist(sp, state, index, artist_name, track_limit):
         artist, how = choose_artist(state, index, artist_name, candidates)
         if artist is None:
             return state.record(
-                "artist_done", f"done:{index}", artist=artist_name, result=how, tracks=[]
+                "artist_done", done_key(index), artist=artist_name, result=how, tracks=[]
             )
         uris = latest_single_tracks(sp, state, index, artist, track_limit)
     except spotipy.SpotifyException as e:
@@ -680,14 +689,14 @@ def process_artist(sp, state, index, artist_name, track_limit):
             raise
         print(f"  Spotify error: {e}")
         return state.record(
-            "artist_done", f"done:{index}",
+            "artist_done", done_key(index),
             artist=artist_name, result="error", error=str(e), tracks=[],
         )
 
     if not uris:
         print("  No singles found.")
     return state.record(
-        "artist_done", f"done:{index}",
+        "artist_done", done_key(index),
         artist=artist_name, result=how, match=artist, tracks=uris,
     )
 
@@ -699,7 +708,7 @@ def add_tracks_to_playlist(sp, state, playlist_id, track_uris):
     """
 
     for batch_number, start in enumerate(range(0, len(track_uris), ADD_BATCH_SIZE)):
-        key = f"add:{batch_number}"
+        key = add_key(batch_number)
         if state.get(key) is not None:
             continue
         batch = track_uris[start:start + ADD_BATCH_SIZE]
@@ -745,8 +754,8 @@ def cover_step(sp, state, playlist):
     rate limit or network error stops the run as usual, and resuming retries.
     """
 
-    photo = state.inputs.get("photo")
-    if not photo or not playlist["created"] or state.get("cover") is not None:
+    photo = state.inputs.photo
+    if not photo or not playlist["created"] or state.get(COVER_KEY) is not None:
         return
 
     set_step("setting the playlist cover")
@@ -755,16 +764,16 @@ def cover_step(sp, state, playlist):
         sp.playlist_upload_cover_image(playlist["id"], prepare_cover(photo))
     except ValueError as e:
         print(f"Warning: the cover wasn't set: {e}. Set it in the Spotify app instead.")
-        state.record("cover", "cover", ok=False, error=str(e))
+        state.record("cover", COVER_KEY, ok=False, error=str(e))
         return
     except spotipy.SpotifyException as e:
         if is_rate_limit(e):
             raise
         print(f"Warning: Spotify refused the cover image ({e.http_status}): {e.msg}\n"
               "Set it in the Spotify app instead.")
-        state.record("cover", "cover", ok=False, error=f"{e.http_status}")
+        state.record("cover", COVER_KEY, ok=False, error=f"{e.http_status}")
         return
-    state.record("cover", "cover", ok=True)
+    state.record("cover", COVER_KEY, ok=True)
 
 
 def describe_result(entry):
@@ -782,8 +791,8 @@ def describe_result(entry):
 def run_progress(state):
     """A saved run's progress: (artists done, artists skipped, next artist)."""
 
-    lineup = state.inputs["lineup"]
-    done = [state.get(f"done:{i}") for i in range(len(lineup))]
+    lineup = state.inputs.lineup
+    done = [state.get(done_key(i)) for i in range(len(lineup))]
     finished = [entry for entry in done if entry is not None]
     skipped = [entry for entry in finished if entry["result"] not in ("exact", "picked")]
     next_name = next((lineup[i] for i, entry in enumerate(done) if entry is None), None)
@@ -793,16 +802,16 @@ def run_progress(state):
 def describe_saved_run(state, interval, artist_file):
     """Lines describing an interrupted run, for the resume prompt and dry runs."""
 
-    lineup = state.inputs["lineup"]
+    lineup = state.inputs.lineup
     done, skipped, next_name = run_progress(state)
     saved_at = datetime.fromisoformat(state.last_saved())
     ago = format_duration((datetime.now() - saved_at).total_seconds())
 
     lines = [
-        f"Found an interrupted run from {state.inputs['lineup_file']} "
+        f"Found an interrupted run from {state.inputs.lineup_file} "
         f"(last saved {format_time(saved_at)}, {ago} ago):"
     ]
-    if Path(state.inputs["lineup_file_resolved"]) != artist_file.resolve():
+    if Path(state.inputs.lineup_file_resolved) != artist_file.resolve():
         lines.append(f"  (you passed {artist_file}, a different file with the same name)")
 
     where = f"stopped while looking up {next_name}" if next_name else "stopped while adding tracks"
@@ -813,9 +822,9 @@ def describe_saved_run(state, interval, artist_file):
     if state.operations and state.operations[-1]["op"] == "rate_limited":
         lines.append("It stopped on a Spotify rate limit (429); that wait has passed.")
 
-    playlist_known = state.get("playlist") is not None
+    playlist_known = state.get(PLAYLIST_KEY) is not None
     low, high = request_estimate(
-        len(lineup) - done, state.inputs["track_limit_per_artist"], playlist_known
+        len(lineup) - done, state.inputs.track_limit_per_artist, playlist_known
     )
     if interval > 0:
         lines.append(
@@ -833,11 +842,11 @@ def ask_resume(state, args, config):
     discard it and start fresh. Only y or n is accepted (no default).
     """
 
-    playlist_name = state.inputs["playlist_name"]
+    playlist_name = state.inputs.playlist_name
     print()
     for line in describe_saved_run(state, config.request_interval_seconds, args.lineup):
         print(line)
-    if state.get("playlist") is not None:
+    if state.get(PLAYLIST_KEY) is not None:
         print(f'Resuming keeps appending songs to the existing playlist "{playlist_name}".')
     else:
         print(f'Resuming creates or appends to the playlist "{playlist_name}".')
@@ -982,7 +991,7 @@ def print_dry_run(args, config, artists, saved_state, rate_limit_until):
         for line in describe_saved_run(saved_state, config.request_interval_seconds, args.lineup):
             print(f"  {line}")
         print(f'  A real run would ask to resume it (playlist '
-              f'"{saved_state.inputs["playlist_name"]}"), or discard it and do what follows.')
+              f'"{saved_state.inputs.playlist_name}"), or discard it and do what follows.')
 
     max_tracks = len(artists) * limit
     batches = max(1, math.ceil(max_tracks / ADD_BATCH_SIZE))
@@ -1080,13 +1089,13 @@ def run(state, config):
     """A real run: everything that sends requests or changes the state file."""
 
     state.start_timer()
-    lineup = state.inputs["lineup"]
-    track_limit = state.inputs["track_limit_per_artist"]
+    lineup = state.inputs.lineup
+    track_limit = state.inputs.track_limit_per_artist
 
     done, _, _ = run_progress(state)
     low, high = request_estimate(
-        len(lineup) - done, track_limit, state.get("playlist") is not None,
-        cover=bool(state.inputs.get("photo")) and state.get("cover") is None,
+        len(lineup) - done, track_limit, state.get(PLAYLIST_KEY) is not None,
+        cover=bool(state.inputs.photo) and state.get(COVER_KEY) is None,
     )
     if config.request_interval_seconds > 0:
         print(f"Pacing: 1 Spotify request every {config.request_interval_seconds:g}s, "
@@ -1110,8 +1119,8 @@ def run(state, config):
         print(f"Playlist URL: {playlist['url']}")
         if not playlist["created"]:
             not_applied = [name for name, given in (
-                ("PHOTO", state.inputs.get("photo")),
-                ("DESCRIPTION", state.inputs.get("custom_description")),
+                ("PHOTO", state.inputs.photo),
+                ("DESCRIPTION", state.inputs.custom_description),
             ) if given]
             if not_applied:
                 print(f"Note: {' and '.join(not_applied)} only apply to a new playlist, so "
@@ -1121,7 +1130,7 @@ def run(state, config):
         for index, artist_name in enumerate(lineup):
             print(f"\n[{index + 1}/{len(lineup)}] {artist_name} "
                   f"({format_duration(state.elapsed())} elapsed)")
-            entry = state.get(f"done:{index}")
+            entry = state.get(done_key(index))
             if entry is not None:
                 print(f"  (done in the saved run: {describe_result(entry)})")
             else:
@@ -1229,24 +1238,24 @@ def run_command(args):
     if saved is not None:
         if ask_resume(saved, args, config):
             state = saved
-            print(f'\nResuming the run for "{state.inputs["playlist_name"]}".')
+            print(f'\nResuming the run for "{state.inputs.playlist_name}".')
         else:
             saved.delete()
             print(f"Discarded {display_path(state_path)}. Starting fresh.")
 
     if state is None:
         # A resumed run always uses the inputs saved when it started (Decision D).
-        state = RunState(state_path, {
-            "lineup_file": str(args.lineup),
-            "lineup_file_resolved": str(args.lineup.resolve()),
-            "lineup": artists,
-            "playlist_name": args.playlist,
-            "description": args.description or default_description(args.lineup),
-            "custom_description": bool(args.description),
-            "photo": str(args.photo.resolve()) if args.photo else None,
-            "track_limit_per_artist": config.track_limit_per_artist,
-            "market": MARKET,
-        })
+        state = RunState(state_path, RunInputs(
+            lineup_file=str(args.lineup),
+            lineup_file_resolved=str(args.lineup.resolve()),
+            lineup=artists,
+            playlist_name=args.playlist,
+            description=args.description or default_description(args.lineup),
+            custom_description=bool(args.description),
+            photo=str(args.photo.resolve()) if args.photo else None,
+            track_limit_per_artist=config.track_limit_per_artist,
+            market=MARKET,
+        ))
 
     run(state, config)
 

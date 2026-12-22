@@ -20,14 +20,78 @@ import json
 import os
 import tempfile
 import time
+from dataclasses import MISSING, asdict, dataclass, fields
 from datetime import datetime
 from pathlib import Path
 
 STATE_VERSION = 1
 
+# Keys of the operations a run logs. Build them only with these, so a resume
+# looks up exactly the key the earlier session wrote.
+PLAYLIST_KEY = "playlist"
+COVER_KEY = "cover"
+
+
+def search_key(index):
+    return f"search:{index}"
+
+
+def pick_key(index):
+    return f"pick:{index}"
+
+
+def done_key(index):
+    return f"done:{index}"
+
+
+def singles_key(index, page):
+    return f"singles:{index}:{page}"
+
+
+def tracks_key(index, album_id):
+    return f"tracks:{index}:{album_id}"
+
+
+def add_key(batch):
+    return f"add:{batch}"
+
 
 class StateFileError(Exception):
     """The state file exists but can't be read or isn't in a known format."""
+
+
+@dataclass(kw_only=True)
+class RunInputs:
+    """
+    What a run was started with, saved in its state file. A resumed run
+    always uses these, not the arguments it was resumed with.
+
+    The fields are in the order they're saved. `custom_description` and
+    `photo` have defaults because runs saved before PHOTO and DESCRIPTION
+    existed don't have them.
+    """
+
+    lineup_file: str
+    lineup_file_resolved: str
+    lineup: list[str]
+    playlist_name: str
+    description: str
+    custom_description: bool = False
+    photo: str | None = None
+    track_limit_per_artist: int
+    market: str
+
+    def to_dict(self):
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data):
+        """Raises StateFileError naming the first required input that's missing."""
+
+        for field in fields(cls):
+            if field.default is MISSING and field.name not in data:
+                raise StateFileError(f"the saved inputs have no '{field.name}'")
+        return cls(**{field.name: data[field.name] for field in fields(cls) if field.name in data})
 
 
 def now_iso():
@@ -89,8 +153,12 @@ class RunState:
             raise StateFileError(
                 f"{path} isn't a run state file this version of the script understands"
             )
+        try:
+            inputs = RunInputs.from_dict(data["inputs"])
+        except StateFileError as e:
+            raise StateFileError(f"can't resume from {path}: {e}") from None
         return cls(
-            path, data["inputs"], data.get("started_at"), data["operations"],
+            path, inputs, data.get("started_at"), data["operations"],
             data.get("elapsed_seconds", 0.0), data.get("sessions", 0),
         )
 
@@ -135,7 +203,7 @@ class RunState:
     def save(self):
         write_json_atomically(self.path, {
             "version": STATE_VERSION,
-            "inputs": self.inputs,
+            "inputs": self.inputs.to_dict(),
             "started_at": self.started_at,
             "elapsed_seconds": round(self.elapsed(), 1),
             "sessions": self.sessions,
