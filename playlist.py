@@ -54,6 +54,10 @@ DEFAULT_TRACK_LIMIT = 3
 DEFAULT_REQUEST_INTERVAL_SECONDS = 30
 DEFAULT_KEEP_AWAKE = "1"
 
+# Retries for connection errors and server errors, the same counts spotipy's own
+# session uses.
+SPOTIFY_RETRIES = 3
+
 
 @dataclass(frozen=True)
 class Config:
@@ -195,53 +199,53 @@ def parse_arguments():
     return parser.parse_args()
 
 
-class PacedSpotify(spotipy.Spotify):
+class PacedSession(requests.Session):
     """
-    A Spotify client that leaves at least `interval` seconds between Web API
-    requests, to stay well under Spotify's rate limit.
+    The HTTP session spotipy sends every Web API request through (passed as
+    `requests_session`). It leaves at least `interval` seconds between
+    requests, to stay well under Spotify's rate limit, and counts them.
 
-    Every spotipy API call (including paging with next()) goes through
-    _internal_call, so pacing it there covers them all. Time spent
-    elsewhere, such as choosing between artist matches, counts toward the wait.
+    Every spotipy API call (including paging with next()) is one call to
+    request(), and urllib3's retries happen inside it, so pacing here covers
+    them all. Time spent elsewhere, such as choosing between artist matches,
+    counts toward the wait. `wait(seconds)` does the waiting.
     """
 
-    def __init__(self, *args, interval=0, **kwargs):
-        # Server errors are still retried, but 429 (rate limited) and 503 are
-        # not: those can carry a Retry-After of minutes or hours, and this
-        # script logs the wait and exits instead of sleeping on it.
-        kwargs.setdefault("status_forcelist", (500, 502, 504))
-        super().__init__(*args, **kwargs)
+    def __init__(self, interval=0, wait=time.sleep, backoff_factor=0.3):
+        super().__init__()
         self.interval = interval
+        self.wait = wait
         self.request_count = 0
         self._last_request_end = None
 
-    def _build_session(self):
-        super()._build_session()
-        # urllib3 also retries 429 and 503 whenever they carry a Retry-After
-        # header, sleeping for the full wait, even when they aren't in
-        # status_forcelist. Turn that off so a 429 reaches this script.
+        # Server errors are retried, but 429 (rate limited) and 503 are not:
+        # those can carry a Retry-After of minutes or hours, and this script
+        # logs the wait and exits instead of sleeping on it. urllib3 would
+        # also retry any 429 or 503 that has a Retry-After header, sleeping
+        # for the full wait, even outside status_forcelist, so that's off too.
         retry = Retry(
-            total=self.retries,
+            total=SPOTIFY_RETRIES,
             connect=None,
             read=False,
             allowed_methods=frozenset(["GET", "POST", "PUT", "DELETE"]),
-            status=self.status_retries,
-            backoff_factor=self.backoff_factor,
-            status_forcelist=self.status_forcelist,
+            status=SPOTIFY_RETRIES,
+            backoff_factor=backoff_factor,
+            status_forcelist=(500, 502, 504),
             respect_retry_after_header=False,
         )
         adapter = requests.adapters.HTTPAdapter(max_retries=retry)
-        self._session.mount("http://", adapter)
-        self._session.mount("https://", adapter)
+        self.mount("http://", adapter)
+        self.mount("https://", adapter)
 
-    def _internal_call(self, method, url, payload, params):
+    def request(self, *args, **kwargs):
         if self._last_request_end is not None:
             remaining = self.interval - (time.monotonic() - self._last_request_end)
             if remaining > 0:
-                wait_with_countdown(remaining)
+                self.wait(remaining)
         try:
-            return super()._internal_call(method, url, payload, params)
+            return super().request(*args, **kwargs)
         finally:
+            # A failed request counts too, and starts the wait for the next one.
             self.request_count += 1
             self._last_request_end = time.monotonic()
 
@@ -271,8 +275,12 @@ def wait_with_countdown(seconds):
         print("\r" + " " * len(message) + "\r", end="", flush=True)
 
 
-def initialize_spotify(config):
-    """Sign in and return (client, Spotify user ID)."""
+def initialize_spotify(config, wait=time.sleep):
+    """
+    Sign in and return (client, its PacedSession, Spotify user ID). The
+    session's request_count is the number of Web API requests sent.
+    `wait(seconds)` does the pacing waits.
+    """
 
     # Playlists are created public: Spotify ignores a request for a private one
     # (see get_or_create_playlist), so the login can change both kinds.
@@ -292,10 +300,8 @@ def initialize_spotify(config):
     )
 
     # Initialize Spotify client
-    sp = PacedSpotify(
-        auth_manager=auth_manager,
-        interval=config.request_interval_seconds
-    )
+    session = PacedSession(interval=config.request_interval_seconds, wait=wait)
+    sp = spotipy.Spotify(auth_manager=auth_manager, requests_session=session)
 
     # Verify authentication
     user = sp.current_user()
@@ -303,7 +309,7 @@ def initialize_spotify(config):
     print(f"Successfully authenticated as: {user['display_name']}")
     print(f"Spotify user ID: {user['id']}")
 
-    return sp, user["id"]
+    return sp, session, user["id"]
 
 
 def start_keep_awake():
@@ -1113,7 +1119,7 @@ def run(state, config):
 
     try:
         set_step("signing in")
-        sp, user_id = initialize_spotify(config)
+        sp, session, user_id = initialize_spotify(config, wait=wait_with_countdown)
 
         playlist = playlist_step(sp, state, user_id)
         print(f"Playlist URL: {playlist['url']}")
@@ -1175,7 +1181,7 @@ def run(state, config):
     print(f"Artists matched: {len(matched)}")
     print(f"Artists skipped: {len(skipped)}")
     print(f"Tracks added: {len(track_uris)}")
-    print(f"Spotify requests sent: {sp.request_count}")
+    print(f"Spotify requests sent: {session.request_count}")
     print(f"Time running: {describe_elapsed(state)}")
     if state.sessions > 1:
         since = (datetime.now() - datetime.fromisoformat(state.started_at)).total_seconds()

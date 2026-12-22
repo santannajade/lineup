@@ -1,9 +1,9 @@
 """
-playlist.PacedSpotify against a local HTTP server standing in for the Spotify
-Web API: real spotipy, real requests and urllib3, no fake client. Checks the
-request playlist.py sends to add tracks, that a 429 reaches the script instead
-of being retried, that server errors are retried, and the pacing between
-requests.
+spotipy with playlist.PacedSession, against a local HTTP server standing in for
+the Spotify Web API: real spotipy, real requests and urllib3, no fake client.
+Checks the request playlist.py sends to add tracks, that a 429 reaches the
+script instead of being retried, that server errors are retried, and the pacing
+between requests.
 """
 
 import json
@@ -77,15 +77,25 @@ def server():
     local.http.server_close()
 
 
-@pytest.fixture
-def client(server):
-    """A PacedSpotify pointed at the local server, with no pacing and no retry backoff."""
-    sp = playlist.PacedSpotify(auth="fake-token", interval=0, backoff_factor=0)
+def paced_client(server, session):
+    sp = spotipy.Spotify(auth="fake-token", requests_session=session)
     sp.prefix = server.url
     return sp
 
 
-def test_add_tracks_posts_a_bare_list_to_the_items_endpoint(server, client):
+@pytest.fixture
+def session():
+    """No pacing and no retry backoff."""
+    return playlist.PacedSession(interval=0, backoff_factor=0)
+
+
+@pytest.fixture
+def client(server, session):
+    """spotipy pointed at the local server, sending through `session`."""
+    return paced_client(server, session)
+
+
+def test_add_tracks_posts_a_bare_list_to_the_items_endpoint(server, client, session):
     server.responses["/v1/playlists"] = [(201, {}, {"snapshot_id": "x"})]
 
     client.playlist_add_items("PL123", ["spotify:track:aaa", "spotify:track:bbb"])
@@ -93,7 +103,7 @@ def test_add_tracks_posts_a_bare_list_to_the_items_endpoint(server, client):
     assert server.requests == [
         ("POST", "/v1/playlists/PL123/items", ["spotify:track:aaa", "spotify:track:bbb"])
     ]
-    assert client.request_count == 1
+    assert session.request_count == 1
 
 
 def test_a_429_with_retry_after_is_not_retried(server, client):
@@ -128,11 +138,10 @@ def test_server_errors_are_retried(server, client):
     assert server.hits("/v1/flaky") == 3
 
 
-def test_requests_are_paced(server, monkeypatch):
+def test_requests_are_paced(server):
     waits = []
-    monkeypatch.setattr(playlist, "wait_with_countdown", waits.append)
-    sp = playlist.PacedSpotify(auth="fake-token", interval=30)
-    sp.prefix = server.url
+    session = playlist.PacedSession(interval=30, wait=waits.append)
+    sp = paced_client(server, session)
 
     sp._get("one")
     sp._get("two")
@@ -141,7 +150,33 @@ def test_requests_are_paced(server, monkeypatch):
     # No wait before the first request; about 30s before each of the others.
     assert len(waits) == 2
     assert all(29 < wait <= 30 for wait in waits)
-    assert sp.request_count == 3
+    assert session.request_count == 3
+
+
+def test_a_failed_request_counts_and_paces_the_next_one(server):
+    server.responses["/v1/rl"] = [(429, {"Retry-After": "3600"}, {})]
+    waits = []
+    session = playlist.PacedSession(interval=30, wait=waits.append)
+    sp = paced_client(server, session)
+
+    with pytest.raises(spotipy.SpotifyException):
+        sp._get("rl")
+    sp._get("next")
+
+    assert session.request_count == 2
+    assert len(waits) == 1
+
+
+def test_no_pacing_never_waits(server):
+    waits = []
+    session = playlist.PacedSession(interval=0, wait=waits.append)
+    sp = paced_client(server, session)
+
+    sp._get("one")
+    sp._get("two")
+
+    assert waits == []
+    assert session.request_count == 2
 
 
 def test_the_cover_is_put_as_base64_jpeg(server, client):

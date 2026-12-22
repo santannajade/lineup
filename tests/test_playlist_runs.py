@@ -61,7 +61,8 @@ class Harness:
         """
         self.monkeypatch.setattr(
             playlist, "initialize_spotify",
-            lambda config: (fake, fake.current_user()["id"]),
+            # The fake counts its own requests, so it stands in for the session too.
+            lambda config, wait: (fake, fake, fake.current_user()["id"]),
         )
         remaining = iter(answers)
 
