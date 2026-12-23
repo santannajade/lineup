@@ -66,8 +66,15 @@ def test_request_estimate_for_a_resumed_run_skips_the_playlist():
 
 
 def test_request_estimate_adds_a_batch_per_100_tracks():
-    low, high = estimate.request_estimate(40, 3)  # 120 tracks: 2 batches
-    assert (low, high) == (1 + 1 + 40 * 3 + 2, 1 + 2 + 40 * 5 + 2)
+    # 40 artists, 3 tracks each: 120 tracks, so 2 add batches.
+    # low:  profile + playlist page + 40 * 3 + 2 batches = 124
+    # high: profile + playlist page + create + 40 * 5 + 2 batches = 205
+    assert estimate.request_estimate(40, 3) == (124, 205)
+
+
+def test_request_estimate_counts_the_cover_as_one_more_at_most():
+    # The same run as test_request_estimate (9-14), plus the cover upload at most.
+    assert estimate.request_estimate(2, 3, cover=True) == (9, 15)
 
 
 @pytest.mark.parametrize(

@@ -8,7 +8,6 @@ import pytest
 from PIL import Image
 
 from modules.cover import COVER_MAX_BYTES, COVER_START_SIZE, prepare_cover
-from modules.estimate import request_estimate
 from ocr_fixture import SAMPLE_IMAGE
 
 
@@ -53,7 +52,3 @@ def test_a_file_that_isnt_an_image(tmp_path):
     path.write_text("not an image")
     with pytest.raises(ValueError, match="could not be read as an image"):
         prepare_cover(path)
-
-
-def test_request_estimate_counts_the_cover_as_one_more_at_most():
-    assert request_estimate(2, 3, cover=True) == (9, 15)
