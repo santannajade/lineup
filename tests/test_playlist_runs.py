@@ -580,6 +580,37 @@ def test_an_artist_whose_singles_run_out_gets_fewer_tracks(harness):
     assert alpha_tracks(fake) == ["spotify:track:a1-only-0", "spotify:track:a1-only-1"]
 
 
+def test_tracks_by_other_artists_are_left_out(harness):
+    fake = FakeSpotify(uncredited={"a1-new"})
+    code, out = harness.run(fake, answers=["1"])
+    assert code == 0, out
+    assert alpha_tracks(fake) == ["spotify:track:a1-old-0", "spotify:track:a1-old-1"]
+
+
+def test_an_artist_credited_on_none_of_its_singles_gets_no_tracks(harness):
+    fake = FakeSpotify(uncredited={"a1-new", "a1-old"})
+    code, out = harness.run(fake, answers=["1"])
+    assert code == 0, out
+    assert "No singles found." in artist_section(out, 1)
+    assert alpha_tracks(fake) == []
+
+
+def test_a_track_on_two_of_an_artists_singles_is_added_once(harness):
+    fake = FakeSpotify(same_tracks_as={"a1-old": "a1-new"})
+    code, out = harness.run(fake, answers=["1"])
+    assert code == 0, out
+    assert alpha_tracks(fake) == ["spotify:track:a1-new-0", "spotify:track:a1-new-1"]
+    assert out.count("+ a1-new 0 (") == 1  # listed once, too
+
+
+def test_a_track_found_for_two_artists_is_added_once(harness):
+    fake = FakeSpotify(same_tracks_as={"b1-new": "a1-new"})
+    code, out = harness.run(fake, answers=["1"])
+    assert code == 0, out
+    assert fake.added.count("spotify:track:a1-new-0") == 1
+    assert len(fake.added) == len(set(fake.added))
+
+
 def test_a_single_with_no_tracks_by_the_artist_is_logged(harness):
     code, out = harness.run(FakeSpotify(uncredited={"a1-new"}), answers=["1"])
     assert code == 0, out

@@ -27,7 +27,7 @@ ARTISTS = {
 
 class FakeSpotify:
     def __init__(self, fail_at=None, fail_with=None, playlists=None, on_request=None,
-                 playlist_pages=None, album_pages=None, uncredited=()):
+                 playlist_pages=None, album_pages=None, uncredited=(), same_tracks_as=None):
         self.request_count = 0
         self.fail_at = fail_at
         self.fail_with = fail_with
@@ -41,6 +41,8 @@ class FakeSpotify:
         self.playlist_pages = playlist_pages if playlist_pages is not None else [self.playlists]
         self.album_pages = album_pages or {}  # artist ID -> pages of singles
         self.uncredited = set(uncredited)  # single IDs whose tracks credit another artist
+        # Single ID -> the single whose tracks it repeats (the same track URIs).
+        self.same_tracks_as = same_tracks_as or {}
         self.markets = []  # (request name, market) for each call that takes a market
 
     def _request(self, name):
@@ -98,9 +100,10 @@ class FakeSpotify:
         self._request("tracks:" + album_id)
         self.markets.append(("tracks", market))
         artist_id = "someone-else" if album_id in self.uncredited else album_id.split("-")[0]
+        tracks_of = self.same_tracks_as.get(album_id, album_id)
         return {
             "items": [
-                {"uri": f"spotify:track:{album_id}-{n}", "name": f"{album_id} {n}",
+                {"uri": f"spotify:track:{tracks_of}-{n}", "name": f"{tracks_of} {n}",
                  "artists": [{"id": artist_id}]}
                 for n in range(2)
             ]
