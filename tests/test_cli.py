@@ -28,7 +28,8 @@ def squeeze(text):
     return " ".join(text.split())
 
 
-@pytest.mark.parametrize("script", ["ocr.py", "review.py", "playlist.py"])
+# playlist.py's script mode is covered by the subprocess dry run below.
+@pytest.mark.parametrize("script", ["ocr.py", "review.py"])
 def test_help(script):
     result = run(sys.executable, script, "--help")
     assert result.returncode == 0, result.stderr
@@ -65,29 +66,20 @@ def test_dry_run_on_the_sample():
 
 
 @pytest.mark.skipif(shutil.which("make") is None, reason="make isn't installed")
-def test_make_playlist_passes_the_options_through():
-    # make -n prints the command without running it. TRACK_LIMIT on the command
-    # line beats the value make reads from .env.
+def test_make_playlist_passes_every_option_through():
+    # make -n prints the command without running it (so --resume and --discard can
+    # both appear). TRACK_LIMIT and MARKET on the command line beat .env's values.
     result = run(
-        "make", "-n", "playlist", "NAME=Test", "LINEUP=x.txt",
-        "TRACK_LIMIT=7", "MARKET=GB", "DRY_RUN=1", "RESUME=1",
-    )
-    assert result.returncode == 0, result.stderr
-    assert (
-        'TRACK_LIMIT="7" MARKET="GB" uv run playlist.py --playlist "Test" --lineup "x.txt" --dry-run --resume'
-        in squeeze(result.stdout)
-    )
-
-
-@pytest.mark.skipif(shutil.which("make") is None, reason="make isn't installed")
-def test_make_playlist_passes_photo_and_description_through():
-    result = run(
-        "make", "-n", "playlist", "NAME=Test", "LINEUP=x.txt",
-        "PHOTO=poster.jpg", "DESCRIPTION=Fresh Start 2027",
+        "make", "-n", "playlist", "NAME=Test", "LINEUP=x.txt", "TRACK_LIMIT=7", "MARKET=GB",
+        "PHOTO=poster.jpg", "DESCRIPTION=Fresh Start 2027", "DRY_RUN=1", "RESUME=1", "DISCARD=1",
     )
     assert result.returncode == 0, result.stderr
     # The description goes through the environment, so the shell never re-reads it.
-    assert '--photo "poster.jpg" --description "$DESCRIPTION"' in squeeze(result.stdout)
+    assert (
+        'TRACK_LIMIT="7" MARKET="GB" uv run playlist.py --playlist "Test" --lineup "x.txt" '
+        '--photo "poster.jpg" --description "$DESCRIPTION" --dry-run --resume --discard'
+        in squeeze(result.stdout)
+    )
 
 
 @pytest.mark.skipif(shutil.which("make") is None, reason="make isn't installed")
