@@ -4,6 +4,7 @@ Spotify sets.
 """
 
 import math
+import random
 import sys
 import time
 from collections.abc import Callable
@@ -42,6 +43,11 @@ PLAYLISTS_PAGE_SIZE = 50
 # How many singles to request per page when looking for an artist's newest
 # releases. Small, since only a few tracks per artist are needed.
 SINGLES_PAGE_SIZE = 10
+
+# The pacing countdown ends in a trail of these, redrawn at random every second,
+# so a long wait looks alive.
+SPARKLES = "*.+'"
+SPARKLE_TRAIL_LENGTH = 6
 
 
 class PacedSession(requests.Session):
@@ -112,17 +118,22 @@ def wait_with_countdown(seconds: float, step: str) -> None:
         return
 
     end = time.monotonic() + seconds
-    message = ""
+    # "\r" only moves the cursor back, so a shorter line (10s -> 9s) would leave the
+    # end of the longer one on screen: every redraw and the final clear cover the
+    # widest line shown so far.
+    width = 0
     try:
         while True:
             left = end - time.monotonic()
             if left <= 0:
                 break
-            message = f"  (pacing: {step} in {math.ceil(left)}s)"
-            print(f"\r{message}", end="", flush=True)
+            trail = "".join(random.choices(SPARKLES, k=SPARKLE_TRAIL_LENGTH))
+            message = f"  (pacing: {step} in {math.ceil(left)}s) {trail}"
+            width = max(width, len(message))
+            print(f"\r{message.ljust(width)}", end="", flush=True)
             time.sleep(min(1, left))
     finally:
-        print("\r" + " " * len(message) + "\r", end="", flush=True)
+        print("\r" + " " * width + "\r", end="", flush=True)
 
 
 def initialize_spotify(

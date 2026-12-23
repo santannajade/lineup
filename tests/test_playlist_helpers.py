@@ -135,6 +135,30 @@ def test_the_pacing_countdown_names_the_next_step(monkeypatch, capsys):
     assert out.endswith("\r")  # the line is cleared afterwards
 
 
+def test_the_pacing_countdown_leaves_nothing_behind_when_it_gets_shorter(monkeypatch, capsys):
+    # "\r" doesn't erase, so going from 10s to 9s must cover the old line's last
+    # character, and the final clear must cover the widest line, not the last one.
+    clock = [0.0]
+    monkeypatch.setattr(spotify_client.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(
+        spotify_client.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds)
+    )
+    monkeypatch.setattr(spotify_client.sys.stdout, "isatty", lambda: True)
+
+    spotify_client.wait_with_countdown(10, "searching for Post Malone")
+
+    frames = capsys.readouterr().out.split("\r")[1:-1]  # each redraw, then the clear
+    widest = (
+        len("  (pacing: searching for Post Malone in 10s) ") + spotify_client.SPARKLE_TRAIL_LENGTH
+    )
+    assert all(len(frame) == widest for frame in frames)
+    assert frames[-1] == " " * widest
+    nine = next(frame for frame in frames if "in 9s)" in frame)
+    trail = nine.rstrip().rsplit(" ", 1)[1]
+    assert len(trail) == spotify_client.SPARKLE_TRAIL_LENGTH
+    assert set(trail) <= set(spotify_client.SPARKLES)
+
+
 def test_without_a_terminal_the_wait_is_silent(monkeypatch, capsys):
     waited = []
     monkeypatch.setattr(spotify_client.time, "sleep", waited.append)
