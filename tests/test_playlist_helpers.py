@@ -85,19 +85,19 @@ def test_release_date_key_handles_each_precision(release_date, key):
     assert playlist_run.release_date_key({"release_date": release_date}) == key
 
 
-def test_a_429_with_headers_is_a_rate_limit():
-    error = spotipy.SpotifyException(429, -1, "rate limited", headers={"Retry-After": "5"})
-    assert spotify_client.is_rate_limit(error)
-
-
-def test_a_429_without_headers_is_not_a_rate_limit():
-    # spotipy reports running out of retries on server errors as a 429 without headers.
-    assert not spotify_client.is_rate_limit(spotipy.SpotifyException(429, -1, "max retries"))
-
-
-def test_other_errors_are_not_rate_limits():
-    assert not spotify_client.is_rate_limit(spotipy.SpotifyException(500, -1, "oops", headers={"a": "b"}))
-    assert not spotify_client.is_rate_limit(ValueError("nope"))
+@pytest.mark.parametrize(
+    "error, expected",
+    [
+        (spotipy.SpotifyException(429, -1, "rate limited", headers={"Retry-After": "5"}), True),
+        # spotipy reports running out of retries on server errors as a 429 without headers.
+        (spotipy.SpotifyException(429, -1, "max retries"), False),
+        (spotipy.SpotifyException(500, -1, "oops", headers={"a": "b"}), False),
+        (ValueError("nope"), False),
+    ],
+    ids=["429 with headers", "429 without headers", "500", "not a Spotify error"],
+)
+def test_is_rate_limit(error, expected):
+    assert spotify_client.is_rate_limit(error) is expected
 
 
 @pytest.mark.parametrize(
