@@ -37,6 +37,7 @@ See README.md for what this does, setup, the make commands and configuration.
 
 - Every function in the scripts and `modules/` has type hints. Run `make lint` (ruff and mypy)
   alongside `make test`; both must pass.
+- Run `uv run ruff format .` before committing; `make lint` fails on unformatted code.
 - Each script's `main()` takes `argv=None` and passes it to argparse, so tests call
   `main([...])` instead of patching `sys.argv`.
 - Module constants go at the top of the module, after the imports.

@@ -23,7 +23,7 @@ help:
 	@echo "    add RESUME=1 or DISCARD=1             ...answer the resume prompt for an interrupted run in advance"
 	@echo "make test                                 Run the test suite (no Spotify requests; ignores your .env and login)"
 	@echo "    add UPDATE_FIXTURES=1                 ...re-record the OCR fixture from real Tesseract first (review with git diff)"
-	@echo "make lint                                 Check the code with ruff (lint) and mypy (types)"
+	@echo "make lint                                 Check the code with ruff (lint, formatting) and mypy (types)"
 	@echo "make clean                                Remove .venv, Python and test caches, the saved Spotify login and interrupted runs"
 
 install:
@@ -53,6 +53,7 @@ test:
 
 lint:
 	uv run ruff check .
+	uv run ruff format --check .
 	uv run mypy
 
 clean:

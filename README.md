@@ -175,8 +175,9 @@ folders.
 make lint
 ```
 
-Checks the code with ruff (lint rules and import order) and mypy (type hints). Every function
-in the scripts and `modules/` has type hints; the tests don't need them.
+Checks the code with ruff (lint rules, import order and formatting) and mypy (type hints).
+Every function in the scripts and `modules/` has type hints; the tests don't need them. To fix
+the formatting, run `uv run ruff format .`.
 
 The OCR tests replace Tesseract with its recorded output for the sample poster
 (`tests/fixtures/sample_ocr.json`), so they run the same everywhere. One test also runs the
