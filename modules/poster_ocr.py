@@ -21,11 +21,16 @@ class OcrSettings:
     """
     How Tesseract reads a poster. `options` are Tesseract config variables
     ("name=value"), as listed by `tesseract --print-parameters`.
+
+    The defaults scored best on the sample posters (`make ocr-score`). psm 6
+    reads the poster as one block of text: Tesseract's automatic layout (3)
+    gets lost in poster art. Tesseract ignores text with an x-height under
+    10 pixels as noise; 5 lets it read small text on small images.
     """
 
     lang: str = "eng"
-    psm: int = 3
-    options: tuple[str, ...] = ()
+    psm: int = 6
+    options: tuple[str, ...] = ("textord_min_xheight=5",)
 
     def config(self) -> str:
         """The settings as Tesseract command-line options."""

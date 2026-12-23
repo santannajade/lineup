@@ -3,9 +3,21 @@
 import pytest
 
 import score_ocr
+from modules.config import REPO_ROOT
 from modules.errors import LineupError
-from modules.ocr_score import PosterScore, find_posters, normalize, score_text
+from modules.ocr_score import PosterScore, find_posters, normalize, score_poster, score_text
 from modules.poster_ocr import OcrSettings
+from ocr_fixture import tesseract_installed
+
+# Names the default settings read from each sample poster (make ocr-score),
+# less 2 for noise between Tesseract versions. A drop below this means a change
+# made OCR worse; a rise means these can go up.
+MINIMUM_SCORES = {
+    "chbp_2026": 16,
+    "fresh_start_2027": 19,
+    "hardla_2026": 29,
+    "parameter_2026": 28,
+}
 
 
 def test_normalize_ignores_case_accents_and_punctuation():
@@ -82,3 +94,10 @@ def test_a_folder_without_lists_is_an_error(tmp_path, capsys):
         score_ocr.main(["--folder", str(tmp_path)])
     assert exit_info.value.code == 1
     assert "No *.expected.txt lists" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(not tesseract_installed(), reason="Tesseract isn't installed")
+@pytest.mark.parametrize("image, expected", find_posters(REPO_ROOT / "samples"))
+def test_the_default_settings_keep_their_scores(image, expected):
+    score = score_poster(image, expected, OcrSettings())
+    assert len(score.found) >= MINIMUM_SCORES[score.poster], score.missed

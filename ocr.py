@@ -83,9 +83,11 @@ def main(argv: list[str] | None = None) -> None:
         with Image.open(args.image_path) as image:
             print(f"\nProcessing: {args.image_path}")
             print(f"Image dimensions: {image.size}")
+            settings = OcrSettings(lang=args.lang)
             print(f"OCR language: {args.lang}")
+            print(f"Tesseract options: {settings.config()}")
 
-            data = read_words(image, OcrSettings(lang=args.lang))
+            data = read_words(image, settings)
 
         line_words = group_lines(data)
         lines = [" ".join(word.text for word in words) for words in line_words]

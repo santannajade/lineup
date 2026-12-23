@@ -64,7 +64,7 @@ def test_no_review_saves_the_raw_lines(fake_tesseract, run_ocr, output):
     assert code == 0, out
     lines = output.read_text().splitlines()
     assert len(lines) == SAMPLE_LINE_COUNT
-    assert "AIDEN 528 EVISSIMAX" in lines
+    assert "KLOUD KRUELTY MADGRRL" in lines
     assert f"Saved {SAMPLE_LINE_COUNT} raw OCR lines (not reviewed)" in out
     assert f'Next: make playlist NAME="..." LINEUP={output}' in out
 
@@ -196,10 +196,9 @@ def test_an_unexpected_error_propagates_with_its_traceback(run_ocr, monkeypatch,
 @pytest.mark.parametrize(
     "line, names",
     [
-        ("AIDEN 528 EVISSIMAX", ["AIDEN", "EVISSIMAX"]),
-        ("NICO MORENO NOVAH", ["NICO MORENO", "NOVAH"]),
         ("SAMUEL MORIERO SARA LANDRY", ["SAMUEL MORIERO", "SARA LANDRY"]),
-        ("KLOUD_KRUELTY MADGRRL", ["KLOUD", "KRUELTY", "MADGRRL"]),
+        ("KLOUD KRUELTY MADGRRL", ["KLOUD", "KRUELTY", "MADGRRL"]),
+        ("ONLYNUMBERS RESTRICTED", ["ONLYNUMBERS", "RESTRICTED"]),
     ],
 )
 def test_split_guess_on_recorded_lines(line, names):
