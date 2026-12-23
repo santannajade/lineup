@@ -109,9 +109,9 @@ class FakeSpotify:
             ]
         }
 
-    def next(self, page):
+    def next(self, result):
         self._request("next")
-        kind, index = page["next"].rsplit(":", 1)
+        kind, index = result["next"].rsplit(":", 1)
         if kind == "playlists":
             return self._page(kind, self.playlist_pages, int(index))
         artist_id = kind.split("/", 1)[1]
