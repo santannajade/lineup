@@ -73,24 +73,17 @@ def load_config(require_client_id: bool = True) -> Config:
 
     redirect_uri = os.getenv("SPOTIFY_REDIRECT_URI", DEFAULT_REDIRECT_URI).strip()
 
-    cache_path = Path(
-        os.getenv("SPOTIFY_CACHE_PATH", DEFAULT_CACHE_PATH)
-    ).expanduser()
+    cache_path = Path(os.getenv("SPOTIFY_CACHE_PATH", DEFAULT_CACHE_PATH)).expanduser()
     if not cache_path.is_absolute():
         cache_path = REPO_ROOT / cache_path
 
-    raw_limit = os.getenv(
-        "TRACK_LIMIT", str(DEFAULT_TRACK_LIMIT)
-    )
+    raw_limit = os.getenv("TRACK_LIMIT", str(DEFAULT_TRACK_LIMIT))
     try:
         track_limit_per_artist = int(raw_limit)
     except ValueError:
         track_limit_per_artist = 0
     if track_limit_per_artist < 1:
-        raise LineupError(
-            f"Error: TRACK_LIMIT must be a positive whole number, "
-            f"got '{raw_limit}'."
-        )
+        raise LineupError(f"Error: TRACK_LIMIT must be a positive whole number, got '{raw_limit}'.")
 
     raw_interval = os.getenv(
         "SPOTIFY_REQUEST_INTERVAL_SECONDS", str(DEFAULT_REQUEST_INTERVAL_SECONDS)

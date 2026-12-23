@@ -57,7 +57,9 @@ class PacedSession(requests.Session):
     """
 
     def __init__(
-        self, interval: float = 0, wait: Callable[[float], None] = time.sleep,
+        self,
+        interval: float = 0,
+        wait: Callable[[float], None] = time.sleep,
         backoff_factor: float = 0.3,
     ) -> None:
         super().__init__()
@@ -137,7 +139,7 @@ def initialize_spotify(
         client_id=config.client_id,
         redirect_uri=config.redirect_uri,
         scope=SCOPE,
-        cache_handler=CacheFileHandler(cache_path=str(config.cache_path))
+        cache_handler=CacheFileHandler(cache_path=str(config.cache_path)),
     )
 
     session = PacedSession(interval=config.request_interval_seconds, wait=wait)

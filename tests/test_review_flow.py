@@ -55,6 +55,7 @@ def test_ask_quits_when_you_confirm(prompts, answer):
 
 # --- Step 1: each line ---------------------------------------------------------
 
+
 def test_enter_keeps_each_line_as_one_artist(prompts):
     prompts("", "")
     assert review_lines(["Air", "Justice"]) == ["Air", "Justice"]
@@ -127,6 +128,7 @@ def test_an_unknown_command_points_to_help(prompts, capsys):
 
 # --- Step 2: the final list ----------------------------------------------------
 
+
 def test_w_saves_the_list(prompts):
     prompts("", "w")  # an empty answer just asks again
     assert review_final(["Air"]) == ["Air"]
@@ -158,8 +160,12 @@ def test_r_n_removes_artist_n(prompts, capsys):
 
 @pytest.mark.parametrize(
     "command, message",
-    [("r 3", "No artist number 3."), ("e 0", "No artist number 0."),
-     ("r x", "Give the artist's number"), ("e", "Give the artist's number")],
+    [
+        ("r 3", "No artist number 3."),
+        ("e 0", "No artist number 0."),
+        ("r x", "Give the artist's number"),
+        ("e", "Give the artist's number"),
+    ],
 )
 def test_a_bad_artist_number_changes_nothing(prompts, capsys, command, message):
     prompts(command, "w")
@@ -191,6 +197,7 @@ def test_an_unknown_final_command_points_to_help(prompts, capsys):
 
 
 # --- The whole review ----------------------------------------------------------
+
 
 def test_run_review_goes_through_the_lines_then_the_final_list(prompts):
     prompts("d", "", "a", "Justice", "w")

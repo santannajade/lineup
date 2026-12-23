@@ -26,8 +26,18 @@ ARTISTS = {
 
 
 class FakeSpotify:
-    def __init__(self, fail_at=None, fail_with=None, fail_on=None, playlists=None, on_request=None,
-                 playlist_pages=None, album_pages=None, uncredited=(), same_tracks_as=None):
+    def __init__(
+        self,
+        fail_at=None,
+        fail_with=None,
+        fail_on=None,
+        playlists=None,
+        on_request=None,
+        playlist_pages=None,
+        album_pages=None,
+        uncredited=(),
+        same_tracks_as=None,
+    ):
         self.request_count = 0
         # Raise `fail_with` at request number `fail_at`, or at the first request named
         # `fail_on` (a name in `calls`, e.g. "search:artist:Beta").
@@ -75,12 +85,19 @@ class FakeSpotify:
     def current_user_playlist_create(self, name, public, collaborative, description):
         self._request("create")
         self.created.append(
-            {"name": name, "public": public, "collaborative": collaborative,
-             "description": description}
+            {
+                "name": name,
+                "public": public,
+                "collaborative": collaborative,
+                "description": description,
+            }
         )
         return {
-            "id": "pl1", "name": name, "external_urls": {"spotify": "https://x/pl1"},
-            "owner": {"id": "me"}, "public": public,
+            "id": "pl1",
+            "name": name,
+            "external_urls": {"spotify": "https://x/pl1"},
+            "owner": {"id": "me"},
+            "public": public,
         }
 
     def search(self, q, type, limit, market):
@@ -109,8 +126,11 @@ class FakeSpotify:
         tracks_of = self.same_tracks_as.get(album_id, album_id)
         return {
             "items": [
-                {"uri": f"spotify:track:{tracks_of}-{n}", "name": f"{tracks_of} {n}",
-                 "artists": [{"id": artist_id}]}
+                {
+                    "uri": f"spotify:track:{tracks_of}-{n}",
+                    "name": f"{tracks_of} {n}",
+                    "artists": [{"id": artist_id}],
+                }
                 for n in range(2)
             ]
         }

@@ -25,17 +25,13 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
         description="Review and correct a lineup file (one artist per line)."
     )
 
-    parser.add_argument(
-        "lineup_file",
-        type=Path,
-        help="Path to the lineup text file to review."
-    )
+    parser.add_argument("lineup_file", type=Path, help="Path to the lineup text file to review.")
 
     parser.add_argument(
         "--output",
         type=Path,
         default=None,
-        help="Save to this path instead of overwriting the lineup file."
+        help="Save to this path instead of overwriting the lineup file.",
     )
 
     return parser.parse_args(argv)  # None reads sys.argv

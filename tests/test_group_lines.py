@@ -21,10 +21,13 @@ def texts(lines):
 
 
 def test_words_on_the_same_line_are_grouped():
-    data = tesseract_data([
-        ("DAFT", 1, 1, 1, 0), ("PUNK", 1, 1, 1, 50),
-        ("JUSTICE", 1, 1, 2, 0),
-    ])
+    data = tesseract_data(
+        [
+            ("DAFT", 1, 1, 1, 0),
+            ("PUNK", 1, 1, 1, 50),
+            ("JUSTICE", 1, 1, 2, 0),
+        ]
+    )
     assert texts(group_lines(data)) == [["DAFT", "PUNK"], ["JUSTICE"]]
 
 

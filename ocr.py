@@ -51,46 +51,32 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
         description="Extract text from a music festival poster using Tesseract OCR."
     )
 
-    parser.add_argument(
-        "image_path",
-        type=Path,
-        help="Path to the image file to process."
-    )
+    parser.add_argument("image_path", type=Path, help="Path to the image file to process.")
 
     parser.add_argument(
         "--tesseract",
         type=str,
         default=None,
-        help="Optional full path to the Tesseract executable."
+        help="Optional full path to the Tesseract executable.",
     )
 
     parser.add_argument(
         "--output",
         type=Path,
         default=None,
-        help=(
-            "Where to save the lineup "
-            "(default: the image's name with .txt, next to the image)."
-        )
+        help=("Where to save the lineup (default: the image's name with .txt, next to the image)."),
     )
 
     parser.add_argument(
         "--no-review",
         action="store_true",
-        help="Skip the interactive review and save the raw OCR lines."
+        help="Skip the interactive review and save the raw OCR lines.",
     )
 
-    parser.add_argument(
-        "--lang",
-        type=str,
-        default="eng",
-        help="OCR language (default: eng)."
-    )
+    parser.add_argument("--lang", type=str, default="eng", help="OCR language (default: eng).")
 
     parser.add_argument(
-        "--confidence",
-        action="store_true",
-        help="Display word-level OCR confidence scores."
+        "--confidence", action="store_true", help="Display word-level OCR confidence scores."
     )
 
     return parser.parse_args(argv)  # None reads sys.argv
@@ -127,10 +113,7 @@ def main(argv: list[str] | None = None) -> None:
             # Extract text word by word, with positions. One OCR pass gives the
             # lines, the word gaps used to guess splits, and confidence scores.
             data = pytesseract.image_to_data(
-                image,
-                lang=args.lang,
-                timeout=60,
-                output_type=pytesseract.Output.DICT
+                image, lang=args.lang, timeout=60, output_type=pytesseract.Output.DICT
             )
 
         line_words = group_lines(data)
@@ -165,8 +148,7 @@ def main(argv: list[str] | None = None) -> None:
 
     except pytesseract.TesseractNotFoundError:
         print(
-            "Error: Tesseract executable not found. "
-            "Check your installation or provide --tesseract."
+            "Error: Tesseract executable not found. Check your installation or provide --tesseract."
         )
         sys.exit(EXIT_ERROR)
 

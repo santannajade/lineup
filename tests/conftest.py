@@ -110,5 +110,6 @@ def pytest_sessionstart(session):
             returncode=1,
         )
     record_sample_ocr()
-    print(f"\nRe-recorded {SAMPLE_OCR.relative_to(SAMPLE_OCR.parents[2])}; review it with git diff.")
-
+    print(
+        f"\nRe-recorded {SAMPLE_OCR.relative_to(SAMPLE_OCR.parents[2])}; review it with git diff."
+    )

@@ -126,8 +126,13 @@ def write_json_atomically(path: Path, data: Any) -> None:
 
 class RunState:
     def __init__(
-        self, path: str | Path, inputs: RunInputs, started_at: str | None = None,
-        operations: list[Entry] | None = None, elapsed_seconds: float = 0.0, sessions: int = 0,
+        self,
+        path: str | Path,
+        inputs: RunInputs,
+        started_at: str | None = None,
+        operations: list[Entry] | None = None,
+        elapsed_seconds: float = 0.0,
+        sessions: int = 0,
     ) -> None:
         self.path = Path(path)
         self.inputs = inputs
@@ -138,9 +143,7 @@ class RunState:
         self.elapsed_before = float(elapsed_seconds)
         self.sessions = sessions
         self._session_start: float | None = None
-        self._by_key = {
-            entry["key"]: entry for entry in self.operations if "key" in entry
-        }
+        self._by_key = {entry["key"]: entry for entry in self.operations if "key" in entry}
 
     @classmethod
     def load(cls, path: str | Path) -> Self:
@@ -163,8 +166,12 @@ class RunState:
         except StateFileError as e:
             raise StateFileError(f"can't resume from {path}: {e}") from None
         return cls(
-            path, inputs, data.get("started_at"), data["operations"],
-            data.get("elapsed_seconds", 0.0), data.get("sessions", 0),
+            path,
+            inputs,
+            data.get("started_at"),
+            data["operations"],
+            data.get("elapsed_seconds", 0.0),
+            data.get("sessions", 0),
         )
 
     def start_timer(self) -> None:
@@ -199,14 +206,17 @@ class RunState:
         return entry
 
     def save(self) -> None:
-        write_json_atomically(self.path, {
-            "version": STATE_VERSION,
-            "inputs": self.inputs.to_dict(),
-            "started_at": self.started_at,
-            "elapsed_seconds": round(self.elapsed(), 1),
-            "sessions": self.sessions,
-            "operations": self.operations,
-        })
+        write_json_atomically(
+            self.path,
+            {
+                "version": STATE_VERSION,
+                "inputs": self.inputs.to_dict(),
+                "started_at": self.started_at,
+                "elapsed_seconds": round(self.elapsed(), 1),
+                "sessions": self.sessions,
+                "operations": self.operations,
+            },
+        )
 
     def delete(self) -> None:
         self.path.unlink(missing_ok=True)
@@ -219,6 +229,7 @@ class RunState:
 # Spotify asked for is also kept in a small marker file that every run checks,
 # whichever lineup file it's for.
 
+
 def read_rate_limit(marker: str | Path) -> datetime | None:
     """The `not_before` time in the marker file, or None if there's none."""
     try:
@@ -229,6 +240,9 @@ def read_rate_limit(marker: str | Path) -> datetime | None:
 
 
 def write_rate_limit(marker: str | Path, not_before: datetime) -> None:
-    write_json_atomically(Path(marker), {
-        "not_before": not_before.isoformat(timespec="seconds"),
-    })
+    write_json_atomically(
+        Path(marker),
+        {
+            "not_before": not_before.isoformat(timespec="seconds"),
+        },
+    )

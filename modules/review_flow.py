@@ -228,9 +228,7 @@ def review_final(artists: list[str]) -> list[str]:
             print(f"  Unknown command '{parts[0]}'. Type ? for help.")
 
 
-def run_review(
-    lines: list[str], line_words: list[list[Word]] | None = None
-) -> list[str] | None:
+def run_review(lines: list[str], line_words: list[list[Word]] | None = None) -> list[str] | None:
     """
     Full review: line by line, then the final list.
     Returns the reviewed artist list, or None if the operator quit.

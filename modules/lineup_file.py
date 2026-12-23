@@ -18,11 +18,7 @@ def same_name(a: str, b: str) -> bool:
 
 def read_lineup(path: Path) -> list[str]:
     """Read non-empty, trimmed lines from a lineup file."""
-    return [
-        line.strip()
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
+    return [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def save_lineup(path: Path, artists: list[str]) -> None:

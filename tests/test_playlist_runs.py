@@ -60,7 +60,8 @@ class Harness:
         end of input (EOF).
         """
         self.monkeypatch.setattr(
-            playlist_run, "initialize_spotify",
+            playlist_run,
+            "initialize_spotify",
             # The fake counts its own requests, so it stands in for the session too.
             lambda config, wait: (fake, fake, fake.current_user()["id"]),
         )
@@ -122,6 +123,7 @@ def allow_requests_again(harness):
 
 # --- Fresh runs ---------------------------------------------------------------
 
+
 def test_fresh_run(harness):
     fake = FakeSpotify()
     code, out = harness.run(fake, answers=["1"])
@@ -179,6 +181,7 @@ def test_dry_run_sends_nothing_and_saves_nothing(harness):
 
 
 # --- Interrupt and resume -----------------------------------------------------
+
 
 def test_ctrl_c_at_any_request_then_resume(tmp_path, monkeypatch, capsys, subtests):
     # One uninterrupted run gives the requests to interrupt at, so this follows the flow.
@@ -256,7 +259,8 @@ def test_the_timer_counts_running_time_across_sessions(harness, monkeypatch):
         clock[0] += 10
 
     code, out = harness.run(
-        FakeSpotify(fail_on="search:artist:Beta", fail_with=KeyboardInterrupt(), on_request=tick), answers=["1"]
+        FakeSpotify(fail_on="search:artist:Beta", fail_with=KeyboardInterrupt(), on_request=tick),
+        answers=["1"],
     )
     assert code == errors.EXIT_CANCELLED, out
     assert "Time so far:" in out
@@ -274,6 +278,7 @@ def test_the_timer_counts_running_time_across_sessions(harness, monkeypatch):
 
 
 # --- The resume prompt --------------------------------------------------------
+
 
 def test_every_lookup_uses_the_market_setting(harness, monkeypatch):
     monkeypatch.setenv("MARKET", "GB")
@@ -369,8 +374,11 @@ def test_a_same_named_lineup_in_another_folder_shows_both_paths(harness, tmp_pat
 
 # --- Rate limits --------------------------------------------------------------
 
+
 def test_a_429_saves_progress_and_exits_75(harness):
-    code, out = harness.run(FakeSpotify(fail_on="search:artist:Beta", fail_with=rate_limit_error()), answers=["1"])
+    code, out = harness.run(
+        FakeSpotify(fail_on="search:artist:Beta", fail_with=rate_limit_error()), answers=["1"]
+    )
     assert code == errors.EXIT_RATE_LIMITED, out
 
     operations = harness.saved()["operations"]
@@ -383,7 +391,9 @@ def test_a_429_saves_progress_and_exits_75(harness):
 
 
 def test_runs_before_the_wait_is_over_send_nothing(harness):
-    harness.run(FakeSpotify(fail_on="search:artist:Beta", fail_with=rate_limit_error()), answers=["1"])
+    harness.run(
+        FakeSpotify(fail_on="search:artist:Beta", fail_with=rate_limit_error()), answers=["1"]
+    )
     before = harness.state_path.read_text()
 
     fake = FakeSpotify()
@@ -403,7 +413,9 @@ def test_runs_before_the_wait_is_over_send_nothing(harness):
 
 
 def test_after_the_wait_the_run_resumes_with_the_429_request(harness):
-    harness.run(FakeSpotify(fail_on="search:artist:Beta", fail_with=rate_limit_error()), answers=["1"])
+    harness.run(
+        FakeSpotify(fail_on="search:artist:Beta", fail_with=rate_limit_error()), answers=["1"]
+    )
     allow_requests_again(harness)
 
     resumed = FakeSpotify()
@@ -416,7 +428,8 @@ def test_after_the_wait_the_run_resumes_with_the_429_request(harness):
 
 def test_a_429_without_retry_after_is_logged_but_not_blocking(harness):
     code, out = harness.run(
-        FakeSpotify(fail_on="search:artist:Beta", fail_with=rate_limit_error(retry_after=None)), answers=["1"]
+        FakeSpotify(fail_on="search:artist:Beta", fail_with=rate_limit_error(retry_after=None)),
+        answers=["1"],
     )
     assert code == errors.EXIT_RATE_LIMITED, out
     assert harness.saved()["operations"][-1]["not_before"] is None
@@ -498,9 +511,15 @@ def test_a_skipped_artist_is_not_retried_on_resume(harness):
 
 # --- Request logs -------------------------------------------------------------
 
+
 def your_playlist(name, number):
-    return {"id": f"p{number}", "name": name, "external_urls": {"spotify": f"https://x/p{number}"},
-            "owner": {"id": "me"}, "public": True}
+    return {
+        "id": f"p{number}",
+        "name": name,
+        "external_urls": {"spotify": f"https://x/p{number}"},
+        "owner": {"id": "me"},
+        "public": True,
+    }
 
 
 OTHER_PLAYLISTS = [your_playlist(f"Other {n}", n) for n in range(100)]
@@ -510,7 +529,7 @@ def artist_section(out, number):
     """The output for the artist at 1-based `number` in LINEUP."""
     start = out.index(f"[{number}/{len(LINEUP)}]")
     end = out.find(f"[{number + 1}/{len(LINEUP)}]", start)
-    return out[start:end if end != -1 else None]
+    return out[start : end if end != -1 else None]
 
 
 def test_each_page_of_playlists_without_a_match_is_logged(harness):
@@ -530,10 +549,12 @@ def test_a_match_on_the_second_page_logs_only_the_first(harness):
     assert "Found existing playlist: Test PL" in out
 
 
-ALPHA_TWO_PAGES = {"a1": [
-    [{"id": "a1-p1", "name": "First", "release_date": "2026-02-01"}],
-    [{"id": "a1-p2", "name": "Second", "release_date": "2026-01-01"}],
-]}
+ALPHA_TWO_PAGES = {
+    "a1": [
+        [{"id": "a1-p1", "name": "First", "release_date": "2026-02-01"}],
+        [{"id": "a1-p2", "name": "Second", "release_date": "2026-01-01"}],
+    ]
+}
 
 
 def test_each_page_of_singles_is_logged(harness):
@@ -562,7 +583,9 @@ def test_tracks_are_collected_across_pages_of_singles(harness):
     assert code == 0, out
     # Both tracks of the newest single on page 1, then one from page 2 for the limit of 3.
     assert alpha_tracks(fake) == [
-        "spotify:track:a1-p1-0", "spotify:track:a1-p1-1", "spotify:track:a1-p2-0",
+        "spotify:track:a1-p1-0",
+        "spotify:track:a1-p1-1",
+        "spotify:track:a1-p2-0",
     ]
 
 
@@ -657,6 +680,7 @@ def test_a_cost_constant_changes_the_dry_run_table_and_the_estimate(harness, mon
 
 # --- Other errors -------------------------------------------------------------
 
+
 def test_a_network_error_exits_1_and_keeps_progress(harness):
     error = requests.exceptions.ConnectionError("boom")
     code, out = harness.run(FakeSpotify(fail_on="albums:a1", fail_with=error), answers=["1"])
@@ -725,8 +749,11 @@ def test_a_corrupt_state_file_is_reported(harness):
 # --- Playlist checks ----------------------------------------------------------
 
 SOMEONE_ELSES = {
-    "id": "x", "name": "test pl", "external_urls": {"spotify": "u"},
-    "owner": {"id": "someone", "display_name": "Someone"}, "public": False,
+    "id": "x",
+    "name": "test pl",
+    "external_urls": {"spotify": "u"},
+    "owner": {"id": "someone", "display_name": "Someone"},
+    "public": False,
 }
 
 
@@ -745,10 +772,14 @@ def test_a_new_playlist_is_created_public(harness):
     fake = FakeSpotify()
     code, out = harness.run(fake, answers=["1"])
     assert code == 0, out
-    assert fake.created == [{
-        "name": "Test PL", "public": True, "collaborative": False,
-        "description": "Generated from lineup.txt",
-    }]
+    assert fake.created == [
+        {
+            "name": "Test PL",
+            "public": True,
+            "collaborative": False,
+            "description": "Generated from lineup.txt",
+        }
+    ]
 
 
 @pytest.mark.parametrize("public", [True, False])
@@ -762,6 +793,7 @@ def test_your_own_playlist_is_added_to_public_or_private(harness, public):
 
 
 # --- Photo and description (new playlists only) -------------------------------
+
 
 @pytest.fixture
 def photo(tmp_path):
@@ -824,7 +856,8 @@ def test_a_refused_cover_warns_and_the_run_still_finishes(harness, photo):
 def test_a_429_at_the_cover_resumes_with_only_the_cover(harness, photo):
     code, out = harness.run(
         FakeSpotify(fail_on="cover", fail_with=rate_limit_error(retry_after="0")),
-        ["--photo", str(photo)], answers=["1"],
+        ["--photo", str(photo)],
+        answers=["1"],
     )
     assert code == errors.EXIT_RATE_LIMITED, out
 
@@ -835,8 +868,11 @@ def test_a_429_at_the_cover_resumes_with_only_the_cover(harness, photo):
 
 
 def test_a_photo_removed_before_resuming_warns_and_finishes(harness, photo):
-    harness.run(FakeSpotify(fail_on="search:artist:Beta", fail_with=KeyboardInterrupt()),
-                ["--photo", str(photo)], answers=["1"])
+    harness.run(
+        FakeSpotify(fail_on="search:artist:Beta", fail_with=KeyboardInterrupt()),
+        ["--photo", str(photo)],
+        answers=["1"],
+    )
     photo.unlink()
 
     # Resuming uses the saved inputs, so the run doesn't need --photo again.

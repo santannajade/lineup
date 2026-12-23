@@ -12,7 +12,8 @@ import spotipy
 from fake_spotify import FakeSpotify
 
 FAKE_METHODS = [
-    name for name, member in inspect.getmembers(FakeSpotify, inspect.isfunction)
+    name
+    for name, member in inspect.getmembers(FakeSpotify, inspect.isfunction)
     if not name.startswith("_")
 ]
 

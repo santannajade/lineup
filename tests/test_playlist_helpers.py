@@ -122,7 +122,9 @@ def test_the_pacing_countdown_names_the_next_step(monkeypatch, capsys):
     # In a terminal, the wait shows what the next request is for.
     clock = [0.0]
     monkeypatch.setattr(spotify_client.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(spotify_client.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    monkeypatch.setattr(
+        spotify_client.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds)
+    )
     monkeypatch.setattr(spotify_client.sys.stdout, "isatty", lambda: True)
 
     spotify_client.wait_with_countdown(2, "searching for Post Malone")
@@ -144,7 +146,9 @@ def test_without_a_terminal_the_wait_is_silent(monkeypatch, capsys):
 def test_a_runs_pacing_wait_names_its_current_step(monkeypatch, capsys, tmp_path, run_inputs):
     clock = [0.0]
     monkeypatch.setattr(spotify_client.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(spotify_client.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    monkeypatch.setattr(
+        spotify_client.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds)
+    )
     monkeypatch.setattr(spotify_client.sys.stdout, "isatty", lambda: True)
     run = playlist_run.PlaylistRun(RunState(tmp_path / "s.json", run_inputs), config.load_config())
     assert run.current_step == "starting"  # what errors name before the first step
@@ -177,11 +181,15 @@ def test_resume_choice_from_the_flags(resume, discard, choice):
 
 # --- check_description (DESCRIPTION) ---------------------------------------
 
-@pytest.mark.parametrize("text", [
-    "Fresh Start 2027",
-    "Day 1 & 2: Beyoncé, Sigur Rós (live!) - fan's picks #1 / 2+3?",
-    "a" * playlist.DESCRIPTION_MAX_LENGTH,
-])
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Fresh Start 2027",
+        "Day 1 & 2: Beyoncé, Sigur Rós (live!) - fan's picks #1 / 2+3?",
+        "a" * playlist.DESCRIPTION_MAX_LENGTH,
+    ],
+)
 def test_allowed_descriptions(text):
     playlist.check_description(text)
 

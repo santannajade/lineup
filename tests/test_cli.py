@@ -18,8 +18,13 @@ SAMPLE_LINEUP = REPO_ROOT / "samples" / "fresh_start_2027.txt"
 def run(*command):
     """Run a command from the repo root with the test settings (see conftest.py)."""
     return subprocess.run(
-        command, cwd=REPO_ROOT, env=os.environ.copy(),
-        capture_output=True, text=True, timeout=120, check=False,
+        command,
+        cwd=REPO_ROOT,
+        env=os.environ.copy(),
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
 
 
@@ -47,8 +52,14 @@ def test_no_arguments_is_a_usage_error(script):
 
 def test_resume_and_discard_cant_be_used_together():
     result = run(
-        sys.executable, "playlist.py", "--playlist", "Test", "--lineup", str(SAMPLE_LINEUP),
-        "--resume", "--discard",
+        sys.executable,
+        "playlist.py",
+        "--playlist",
+        "Test",
+        "--lineup",
+        str(SAMPLE_LINEUP),
+        "--resume",
+        "--discard",
     )
     assert result.returncode == 2
     assert "not allowed with argument --resume" in result.stderr
@@ -56,8 +67,13 @@ def test_resume_and_discard_cant_be_used_together():
 
 def test_dry_run_on_the_sample():
     result = run(
-        sys.executable, "playlist.py",
-        "--playlist", "Test", "--lineup", str(SAMPLE_LINEUP), "--dry-run",
+        sys.executable,
+        "playlist.py",
+        "--playlist",
+        "Test",
+        "--lineup",
+        str(SAMPLE_LINEUP),
+        "--dry-run",
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "DRY RUN: nothing will be sent to Spotify" in result.stdout
@@ -70,8 +86,18 @@ def test_make_playlist_passes_every_option_through():
     # make -n prints the command without running it (so --resume and --discard can
     # both appear). TRACK_LIMIT and MARKET on the command line beat .env's values.
     result = run(
-        "make", "-n", "playlist", "NAME=Test", "LINEUP=x.txt", "TRACK_LIMIT=7", "MARKET=GB",
-        "PHOTO=poster.jpg", "DESCRIPTION=Fresh Start 2027", "DRY_RUN=1", "RESUME=1", "DISCARD=1",
+        "make",
+        "-n",
+        "playlist",
+        "NAME=Test",
+        "LINEUP=x.txt",
+        "TRACK_LIMIT=7",
+        "MARKET=GB",
+        "PHOTO=poster.jpg",
+        "DESCRIPTION=Fresh Start 2027",
+        "DRY_RUN=1",
+        "RESUME=1",
+        "DISCARD=1",
     )
     assert result.returncode == 0, result.stderr
     # The description goes through the environment, so the shell never re-reads it.
@@ -83,18 +109,27 @@ def test_make_playlist_passes_every_option_through():
 
 
 @pytest.mark.skipif(shutil.which("make") is None, reason="make isn't installed")
-@pytest.mark.parametrize("description, expected", [
-    ("Fresh Start 2027: Day 1 & 2 (Beyoncé)",
-     '"Fresh Start 2027: Day 1 & 2 (Beyoncé)" (DESCRIPTION'),
-    ('Fresh "Start"', "characters that aren't allowed: '\"'"),
-    ("Run `echo hi`", "characters that aren't allowed: '`'"),
-])
+@pytest.mark.parametrize(
+    "description, expected",
+    [
+        (
+            "Fresh Start 2027: Day 1 & 2 (Beyoncé)",
+            '"Fresh Start 2027: Day 1 & 2 (Beyoncé)" (DESCRIPTION',
+        ),
+        ('Fresh "Start"', "characters that aren't allowed: '\"'"),
+        ("Run `echo hi`", "characters that aren't allowed: '`'"),
+    ],
+)
 def test_make_playlist_delivers_the_description_as_typed(description, expected):
     # A dry run: no Spotify requests. Quotes reach the script intact (and are
     # refused there) instead of being dropped or run by the shell.
     result = run(
-        "make", "playlist", "NAME=Test", "LINEUP=samples/small_lineup.txt",
-        f"DESCRIPTION={description}", "DRY_RUN=1",
+        "make",
+        "playlist",
+        "NAME=Test",
+        "LINEUP=samples/small_lineup.txt",
+        f"DESCRIPTION={description}",
+        "DRY_RUN=1",
     )
     assert expected in result.stdout, result.stdout + result.stderr
 
@@ -108,7 +143,9 @@ KNOWN_NAMES = ["AIDEN", "EVISSIMAX", "NICO MORENO", "ONLYNUMBERS", "SARA LANDRY"
 @pytest.mark.skipif(not tesseract_installed(), reason="Tesseract isn't installed")
 def test_real_ocr_on_the_sample(tmp_path):
     output = tmp_path / "lineup.txt"
-    result = run(sys.executable, "ocr.py", str(SAMPLE_IMAGE), "--no-review", "--output", str(output))
+    result = run(
+        sys.executable, "ocr.py", str(SAMPLE_IMAGE), "--no-review", "--output", str(output)
+    )
 
     assert result.returncode == 0, result.stdout + result.stderr
     text = output.read_text()

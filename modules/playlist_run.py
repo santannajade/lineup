@@ -138,10 +138,7 @@ def get_or_create_playlist(
     print(f"Playlist not found. Creating: {playlist_name}")
 
     playlist = sp.current_user_playlist_create(
-        name=playlist_name,
-        public=True,
-        collaborative=False,
-        description=description
+        name=playlist_name, public=True, collaborative=False, description=description
     )
 
     print(f"Created playlist: {playlist_name}")
@@ -184,7 +181,8 @@ def remaining_estimate(state: RunState) -> tuple[int, int]:
 
     done, _, _ = run_progress(state)
     return request_estimate(
-        len(state.inputs.lineup) - done, state.inputs.track_limit_per_artist,
+        len(state.inputs.lineup) - done,
+        state.inputs.track_limit_per_artist,
         playlist_known=state.get(PLAYLIST_KEY) is not None,
         cover=bool(state.inputs.photo) and state.get(COVER_KEY) is None,
     )
@@ -194,9 +192,11 @@ def progress_note(state: RunState) -> str:
     if state.exists():
         # Save again so the timer includes the time since the last logged step.
         state.save()
-        return (f"Progress saved to {display_path(state.path)}. "
-                "Run the same command again to resume.\n"
-                f"Time so far: {describe_elapsed(state)}.")
+        return (
+            f"Progress saved to {display_path(state.path)}. "
+            "Run the same command again to resume.\n"
+            f"Time so far: {describe_elapsed(state)}."
+        )
     return "Nothing had been done yet, so nothing was saved."
 
 
@@ -243,7 +243,8 @@ class PlaylistRun:
                 self.sp, user_id, self.state.inputs.playlist_name, self.state.inputs.description
             )
             entry = self.state.record(
-                "playlist", PLAYLIST_KEY,
+                "playlist",
+                PLAYLIST_KEY,
                 id=playlist["id"],
                 name=playlist["name"],
                 url=playlist["external_urls"]["spotify"],
@@ -262,14 +263,9 @@ class PlaylistRun:
             self.set_step(f"searching for {artist_name}")
             print("  Searching Spotify...")
             results = self.sp.search(
-                q=f"artist:{artist_name}",
-                type="artist",
-                limit=10,
-                market=self.state.inputs.market
+                q=f"artist:{artist_name}", type="artist", limit=10, market=self.state.inputs.market
             )
-            candidates = [
-                {"id": c["id"], "name": c["name"]} for c in results["artists"]["items"]
-            ]
+            candidates = [{"id": c["id"], "name": c["name"]} for c in results["artists"]["items"]]
             entry = self.state.record("search", key, artist=artist_name, candidates=candidates)
         return entry["candidates"]
 
@@ -349,12 +345,13 @@ class PlaylistRun:
                         artist_id,
                         include_groups="single",
                         country=self.state.inputs.market,
-                        limit=SINGLES_PAGE_SIZE
+                        limit=SINGLES_PAGE_SIZE,
                     )
                 else:
                     result = self.sp.next({"next": next_url})
                 page = self.state.record(
-                    "singles", key,
+                    "singles",
+                    key,
                     artist=artist["name"],
                     page=page_number,
                     singles=[
@@ -371,16 +368,21 @@ class PlaylistRun:
                 single_key = tracks_key(index, single["id"])
                 tracks = self.state.get(single_key)
                 if tracks is None:
-                    self.set_step(f"looking up the single \"{single['name']}\" by {artist['name']}")
-                    result = self.sp.album_tracks(single["id"], limit=50, market=self.state.inputs.market)
+                    self.set_step(f'looking up the single "{single["name"]}" by {artist["name"]}')
+                    result = self.sp.album_tracks(
+                        single["id"], limit=50, market=self.state.inputs.market
+                    )
                     credited = [
                         {"uri": t["uri"], "name": t["name"]}
                         for t in result["items"]
                         if artist_id in {a["id"] for a in t["artists"]}
                     ]
                     tracks = self.state.record(
-                        "single_tracks", single_key,
-                        artist=artist["name"], album_id=single["id"], tracks=credited,
+                        "single_tracks",
+                        single_key,
+                        artist=artist["name"],
+                        album_id=single["id"],
+                        tracks=credited,
                     )
                     if not credited:
                         print(f'  No tracks credited to {artist["name"]} on "{single["name"]}"')
@@ -433,15 +435,23 @@ class PlaylistRun:
                 raise
             print(f"  Spotify error: {e}")
             return self.state.record(
-                "artist_done", done_key(index),
-                artist=artist_name, result=ArtistResult.ERROR, error=str(e), tracks=[],
+                "artist_done",
+                done_key(index),
+                artist=artist_name,
+                result=ArtistResult.ERROR,
+                error=str(e),
+                tracks=[],
             )
 
         if not uris:
             print("  No singles found.")
         return self.state.record(
-            "artist_done", done_key(index),
-            artist=artist_name, result=how, match=artist, tracks=uris,
+            "artist_done",
+            done_key(index),
+            artist=artist_name,
+            result=how,
+            match=artist,
+            tracks=uris,
         )
 
     def add_tracks_to_playlist(self, playlist_id: str, track_uris: list[str]) -> None:
@@ -454,7 +464,7 @@ class PlaylistRun:
             key = add_key(batch_number)
             if self.state.get(key) is not None:
                 continue
-            batch = track_uris[start:start + ADD_BATCH_SIZE]
+            batch = track_uris[start : start + ADD_BATCH_SIZE]
 
             self.set_step("adding tracks to the playlist")
             # spotipy 2.26+ posts this to Spotify's playlists/{id}/items endpoint.
@@ -485,8 +495,10 @@ class PlaylistRun:
         except spotipy.SpotifyException as e:
             if is_rate_limit(e):
                 raise
-            print(f"Warning: Spotify refused the cover image ({e.http_status}): {e.msg}\n"
-                  "Set it in the Spotify app instead.")
+            print(
+                f"Warning: Spotify refused the cover image ({e.http_status}): {e.msg}\n"
+                "Set it in the Spotify app instead."
+            )
             self.state.record("cover", COVER_KEY, ok=False, error=f"{e.http_status}")
             return
         self.state.record("cover", COVER_KEY, ok=True)
@@ -519,8 +531,10 @@ class PlaylistRun:
         saved = display_path(self.state.path)
         lines = [f"\n\nSpotify rate limit reached (429) while {self.current_step}."]
         if not_before and retry_after is not None:
-            lines.append(f"Spotify asked to wait {format_duration(retry_after)} "
-                         f"(until {format_time(not_before)}). Progress saved to {saved}.")
+            lines.append(
+                f"Spotify asked to wait {format_duration(retry_after)} "
+                f"(until {format_time(not_before)}). Progress saved to {saved}."
+            )
             lines.append(f"Run the same command again after {format_time(not_before)} to resume.")
         else:
             lines.append(f"Progress saved to {saved}. Run the same command again later to resume.")
@@ -545,16 +559,22 @@ class PlaylistRun:
         low, high = self.estimate = remaining_estimate(self.state)
         interval = self.config.request_interval_seconds
         if interval > 0:
-            print(f"Pacing: 1 Spotify request every {interval:g}s, "
-                  f"so this takes {describe_time(low, high, interval)}.")
-        print(f"Progress is saved to {display_path(self.state.path)} after every step. "
-              "Press Ctrl-C to stop; run the same command again to resume.")
+            print(
+                f"Pacing: 1 Spotify request every {interval:g}s, "
+                f"so this takes {describe_time(low, high, interval)}."
+            )
+        print(
+            f"Progress is saved to {display_path(self.state.path)} after every step. "
+            "Press Ctrl-C to stop; run the same command again to resume."
+        )
         print("Nothing is added to the playlist until the end.")
 
         if self.config.keep_awake:
             if start_keep_awake():
-                print("Keeping the Mac awake while this runs (KEEP_AWAKE=1). "
-                      "Closing the lid on battery still sleeps it.")
+                print(
+                    "Keeping the Mac awake while this runs (KEEP_AWAKE=1). "
+                    "Closing the lid on battery still sleeps it."
+                )
             else:
                 print("KEEP_AWAKE=1, but caffeinate isn't available; the Mac may sleep.")
 
@@ -567,19 +587,27 @@ class PlaylistRun:
         playlist = self.playlist_step(user_id)
         print(f"Playlist URL: {playlist['url']}")
         if not playlist["created"]:
-            not_applied = [name for name, given in (
-                ("PHOTO", self.state.inputs.photo),
-                ("DESCRIPTION", self.state.inputs.custom_description),
-            ) if given]
+            not_applied = [
+                name
+                for name, given in (
+                    ("PHOTO", self.state.inputs.photo),
+                    ("DESCRIPTION", self.state.inputs.custom_description),
+                )
+                if given
+            ]
             if not_applied:
-                print(f"Note: {' and '.join(not_applied)} only apply to a new playlist, so "
-                      "they're skipped for this existing one. Change them in the Spotify app.")
+                print(
+                    f"Note: {' and '.join(not_applied)} only apply to a new playlist, so "
+                    "they're skipped for this existing one. Change them in the Spotify app."
+                )
 
         lineup = self.state.inputs.lineup
         results = []
         for index, artist_name in enumerate(lineup):
-            print(f"\n[{index + 1}/{len(lineup)}] {artist_name} "
-                  f"({format_duration(self.state.elapsed())} elapsed)")
+            print(
+                f"\n[{index + 1}/{len(lineup)}] {artist_name} "
+                f"({format_duration(self.state.elapsed())} elapsed)"
+            )
             entry = self.state.get(done_key(index))
             if entry is not None:
                 print(f"  (done in the saved run: {describe_result(entry)})")

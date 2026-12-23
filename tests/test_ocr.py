@@ -5,7 +5,6 @@ that returns the recorded output for the sample poster
 without Tesseract. They test our code around OCR, not OCR accuracy.
 """
 
-
 import pytesseract
 import pytest
 
@@ -57,6 +56,7 @@ def output(tmp_path):
 
 
 # --- Saving the lines ---------------------------------------------------------
+
 
 def test_no_review_saves_the_raw_lines(fake_tesseract, run_ocr, output):
     code, out = run_ocr(SAMPLE_IMAGE, "--no-review", "--output", output)
@@ -125,6 +125,7 @@ def test_existing_output_is_not_overwritten_without_a_terminal(fake_tesseract, r
 
 # --- Options ------------------------------------------------------------------
 
+
 def test_lang_is_passed_to_tesseract(fake_tesseract, run_ocr, output):
     run_ocr(SAMPLE_IMAGE, "--no-review", "--output", output, "--lang", "deu")
     assert fake_tesseract[0]["lang"] == "deu"
@@ -144,6 +145,7 @@ def test_tesseract_path_option_sets_the_binary(fake_tesseract, run_ocr, output, 
 
 
 # --- Errors -------------------------------------------------------------------
+
 
 def test_missing_image(run_ocr, tmp_path):
     code, out = run_ocr(tmp_path / "nope.jpg")
@@ -190,6 +192,7 @@ def test_an_unexpected_error_propagates_with_its_traceback(run_ocr, monkeypatch,
 
 # --- The split guess on real positions ----------------------------------------
 
+
 @pytest.mark.parametrize(
     "line, names",
     [
@@ -201,5 +204,7 @@ def test_an_unexpected_error_propagates_with_its_traceback(run_ocr, monkeypatch,
 )
 def test_split_guess_on_recorded_lines(line, names):
     # Word gaps from the real poster decide where one name ends.
-    by_text = {" ".join(w.text for w in words): words for words in ocr.group_lines(load_sample_ocr())}
+    by_text = {
+        " ".join(w.text for w in words): words for words in ocr.group_lines(load_sample_ocr())
+    }
     assert guess_names(by_text[line]) == names

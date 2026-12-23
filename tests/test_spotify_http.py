@@ -44,7 +44,9 @@ class LocalSpotify:
                 status, headers, payload = 200, {}, {}
                 for prefix, answers in server.responses.items():
                     if self.path.startswith(prefix):
-                        status, headers, payload = answers.pop(0) if len(answers) > 1 else answers[0]
+                        status, headers, payload = (
+                            answers.pop(0) if len(answers) > 1 else answers[0]
+                        )
                         break
                 data = json.dumps(payload).encode()
                 self.send_response(status)
@@ -187,4 +189,3 @@ def test_the_cover_is_put_as_base64_jpeg(server, client):
 
     assert server.requests == [("PUT", "/v1/playlists/PL123/images", "aGVsbG8=")]
     assert server.content_types == ["image/jpeg"]
-

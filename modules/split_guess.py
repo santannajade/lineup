@@ -27,7 +27,7 @@ SEPARATOR_WORDS = frozenset({"b2b", "528"})
 @dataclass(frozen=True)
 class Word:
     text: str
-    left: int | None = None    # x position of the word's left edge, in pixels
+    left: int | None = None  # x position of the word's left edge, in pixels
     width: int | None = None
     height: int | None = None
 
@@ -47,8 +47,7 @@ def guess_names(words: list[Word]) -> list[str]:
     """Return the best-guess list of names for one line of words."""
 
     has_layout = bool(words) and all(
-        word.left is not None and word.width is not None and word.height
-        for word in words
+        word.left is not None and word.width is not None and word.height for word in words
     )
     heights = [word.height for word in words if word.height]
     threshold = GAP_RATIO * median(heights) if has_layout else None
@@ -63,9 +62,7 @@ def guess_names(words: list[Word]) -> list[str]:
 
     previous = None
     for word in words:
-        if previous is not None and (
-            threshold is None or gap(previous, word) > threshold
-        ):
+        if previous is not None and (threshold is None or gap(previous, word) > threshold):
             end_name()
         previous = word
 

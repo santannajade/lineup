@@ -21,8 +21,14 @@ def test_settings_are_read_from_the_environment(monkeypatch):
 
 
 def test_defaults_when_settings_are_unset(monkeypatch):
-    for key in ("SPOTIFY_REDIRECT_URI", "SPOTIFY_CACHE_PATH", "TRACK_LIMIT",
-                "SPOTIFY_REQUEST_INTERVAL_SECONDS", "KEEP_AWAKE", "MARKET"):
+    for key in (
+        "SPOTIFY_REDIRECT_URI",
+        "SPOTIFY_CACHE_PATH",
+        "TRACK_LIMIT",
+        "SPOTIFY_REQUEST_INTERVAL_SECONDS",
+        "KEEP_AWAKE",
+        "MARKET",
+    ):
         monkeypatch.delenv(key)
 
     config = load_config()

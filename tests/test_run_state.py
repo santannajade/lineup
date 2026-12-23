@@ -83,9 +83,9 @@ def test_load_missing_file_is_a_state_file_error(state_path):
 
 def test_older_files_without_the_timer_still_load(state_path, run_inputs):
     state_path.parent.mkdir(parents=True)
-    state_path.write_text(json.dumps(
-        {"version": 1, "inputs": run_inputs.to_dict(), "operations": []}
-    ))
+    state_path.write_text(
+        json.dumps({"version": 1, "inputs": run_inputs.to_dict(), "operations": []})
+    )
     loaded = RunState.load(state_path)
     assert loaded.elapsed() == 0
     assert loaded.sessions == 0
