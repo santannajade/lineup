@@ -7,7 +7,7 @@ import spotipy
 
 import playlist
 from modules import config, estimate, playlist_run, spotify_client
-from modules.enums import ResumeChoice
+from modules.enums import ArtistErrorKind, ResumeChoice
 from modules.run_state import RunState
 
 
@@ -70,6 +70,24 @@ def test_a_429_without_headers_is_not_a_rate_limit():
 def test_other_errors_are_not_rate_limits():
     assert not spotify_client.is_rate_limit(spotipy.SpotifyException(500, -1, "oops", headers={"a": "b"}))
     assert not spotify_client.is_rate_limit(ValueError("nope"))
+
+
+@pytest.mark.parametrize(
+    "status, headers, kind",
+    [
+        (400, None, ArtistErrorKind.SKIP),
+        (404, None, ArtistErrorKind.SKIP),
+        (500, None, ArtistErrorKind.RETRY),
+        (502, None, ArtistErrorKind.RETRY),
+        (401, None, ArtistErrorKind.RETRY),
+        (403, None, ArtistErrorKind.RETRY),
+        (429, None, ArtistErrorKind.RETRY),  # spotipy's "retries ran out"
+        (429, {"Retry-After": "5"}, ArtistErrorKind.RETRY),  # a real rate limit
+    ],
+)
+def test_artist_error_kind_sorts_by_status_class(status, headers, kind):
+    error = spotipy.SpotifyException(status, -1, "oops", headers=headers)
+    assert spotify_client.artist_error_kind(error) is kind
 
 
 def test_the_pacing_countdown_names_the_next_step(monkeypatch, capsys):

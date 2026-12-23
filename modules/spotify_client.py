@@ -16,6 +16,7 @@ from spotipy.oauth2 import SpotifyPKCE
 from urllib3.util.retry import Retry
 
 from modules.config import Config
+from modules.enums import ArtistErrorKind
 
 # What the login may do. Playlists are created public: Spotify ignores a request
 # for a private one (see get_or_create_playlist), so the login can change both kinds.
@@ -28,6 +29,9 @@ SCOPE = (
 # Retries for connection errors and server errors, the same counts spotipy's own
 # session uses.
 SPOTIFY_RETRIES = 3
+
+# Client errors (4xx) about the login or the request rate rather than one artist's request.
+NOT_ABOUT_THE_ARTIST = frozenset({401, 403, 429})
 
 # Spotify accepts at most 100 tracks per "add items to playlist" request.
 ADD_BATCH_SIZE = 100
@@ -156,3 +160,17 @@ def is_rate_limit(error: BaseException) -> bool:
         and error.http_status == 429
         and bool(error.headers)
     )
+
+
+def artist_error_kind(error: spotipy.SpotifyException) -> ArtistErrorKind:
+    """
+    Decide, by HTTP status class, what an error during an artist's lookups means.
+    A 4xx (other than NOT_ABOUT_THE_ARTIST) is Spotify refusing this artist's
+    request, so asking again won't help: SKIP. Anything else (a 5xx, spotipy's
+    429 without headers for retries run out, a real rate limit, a login or
+    permission problem) is about the service or the login: RETRY.
+    """
+    status = error.http_status
+    if 400 <= status < 500 and status not in NOT_ABOUT_THE_ARTIST:
+        return ArtistErrorKind.SKIP
+    return ArtistErrorKind.RETRY

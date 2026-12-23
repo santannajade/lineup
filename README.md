@@ -151,6 +151,9 @@ goes.
   error, a rate limit), run the same command again: it asks whether to resume (y/n) and picks up
   where it left off without repeating requests. A resumed run keeps the lineup and track limit
   it started with.
+- **Spotify errors:** if Spotify refuses the request for one artist, that artist is skipped
+  and listed at the end. If Spotify itself fails (a server error) or refuses your login, the
+  run stops with progress saved, and the next run retries that artist.
 - **Rate limits:** if Spotify answers 429, the run saves its progress, prints when you can try
   again, and exits. Runs started before then exit without sending anything.
 - **Sleep:** while a run is going, the Mac is kept from idle-sleeping (`KEEP_AWAKE`). Closing

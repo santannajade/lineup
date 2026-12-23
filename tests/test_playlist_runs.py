@@ -435,12 +435,54 @@ def test_a_429_at_the_add_step_resumes_with_only_the_add(harness, expected_track
     assert resumed.added == expected_tracks
 
 
-def test_a_429_without_headers_is_an_ordinary_error(harness):
-    # spotipy reports running out of retries as a 429 without headers: skip the artist.
-    error = spotipy.SpotifyException(429, -1, "Max Retries")
-    code, out = harness.run(FakeSpotify(fail_at=4, fail_with=error), answers=["1"])
+# Requests in a fresh run of the test lineup: Beta's search, then Beta's singles list.
+BETA_SEARCH = 8
+BETA_SINGLES = 9
+
+
+def spotify_error(status):
+    return spotipy.SpotifyException(status, -1, f"HTTP {status}")
+
+
+def test_a_refused_artist_request_skips_the_artist(harness):
+    code, out = harness.run(
+        FakeSpotify(fail_at=BETA_SEARCH, fail_with=spotify_error(404)), answers=["1"]
+    )
     assert code == 0, out
-    assert "Spotify error" in out
+    assert "  - Beta (Spotify error)" in out  # listed with the skipped artists
+
+
+def test_a_server_error_stops_and_the_next_run_retries_the_artist(harness, expected_tracks):
+    code, out = harness.run(
+        FakeSpotify(fail_at=BETA_SINGLES, fail_with=spotify_error(500)), answers=["1"]
+    )
+    assert code == errors.EXIT_ERROR, out
+    assert "The next run retries Beta." in out
+    keys = [op.get("key") for op in harness.saved()["operations"]]
+    assert run_state.done_key(0) in keys and run_state.done_key(1) not in keys
+
+    resumed = FakeSpotify()
+    code, out = harness.run(resumed, answers=["y", "1"])
+    assert code == 0, out
+    assert resumed.calls[:2] == ["me", "albums:b1"]  # Beta's search was already logged
+    assert resumed.added == expected_tracks
+
+
+def test_a_skipped_artist_is_not_retried_on_resume(harness):
+    first = FakeSpotify(fail_at=BETA_SEARCH, fail_with=spotify_error(404))
+
+    def interrupt_later():
+        if first.request_count == BETA_SEARCH + 2:
+            raise KeyboardInterrupt
+
+    first.on_request = interrupt_later
+    code, out = harness.run(first, answers=["1"])
+    assert code == errors.EXIT_CANCELLED, out
+
+    resumed = FakeSpotify()
+    code, out = harness.run(resumed, answers=["y", "1"])
+    assert code == 0, out
+    assert "search:artist:Beta" not in resumed.calls
 
 
 # --- Request logs -------------------------------------------------------------
@@ -557,6 +599,7 @@ def test_an_error_at_the_add_step_exits_1_and_keeps_progress(harness):
     code, out = harness.run(FakeSpotify(fail_at=REFERENCE_REQUESTS, fail_with=error), answers=["1"])
     assert code == errors.EXIT_ERROR, out
     assert harness.state_path.exists()
+    assert "The next run retries" not in out  # every artist was done
 
 
 def write_saved_before_run_inputs(harness, fixture, drop=None):

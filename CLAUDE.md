@@ -100,8 +100,14 @@ Spotify call, and update it when you change one.
   app, not one run, so every run checks it first and exits without sending anything until it
   has passed.
 - A 429 without headers isn't a rate limit: spotipy reports running out of retries on server
-  errors that way. During an artist's lookups it's handled like any other Spotify error: the
-  artist is recorded as "error" and the run carries on.
+  errors that way.
+- An error during an artist's lookups is sorted by HTTP status class in `artist_error_kind`
+  (`modules/spotify_client.py`), the only place that decides. A 4xx other than 401, 403 and
+  429 is Spotify refusing that artist's request, so the artist is skipped (recorded as
+  "error") and the run carries on. Anything else (a 5xx, a 429 without headers, 401, 403) is
+  about the service or the login, so the run stops with progress saved and the next run
+  retries that artist. Run tests use plain HTTP classes (a 404, a 500); only the unit test of
+  `artist_error_kind` knows spotipy's quirks.
 
 ### Playlists
 - New playlists are created public: Spotify's API ignores `public: false` (checked

@@ -16,7 +16,7 @@ from spotipy.oauth2 import SpotifyOauthError
 
 from modules.config import RATE_LIMIT_MARKER, Config
 from modules.cover import prepare_cover
-from modules.enums import ArtistResult
+from modules.enums import ArtistErrorKind, ArtistResult
 from modules.errors import EXIT_CANCELLED, LineupError, RateLimited
 from modules.estimate import (
     describe_elapsed,
@@ -44,6 +44,7 @@ from modules.spotify_client import (
     PLAYLISTS_PAGE_SIZE,
     SINGLES_PAGE_SIZE,
     PacedSession,
+    artist_error_kind,
     initialize_spotify,
     is_rate_limit,
     wait_with_countdown,
@@ -210,6 +211,7 @@ class PlaylistRun:
         self.sp: Any = None  # the spotipy client, once execute() signs in
         self.session: PacedSession | None = None
         self.current_step = "starting"
+        self.current_artist: str | None = None  # set while an artist is being looked up
         self.estimate: tuple[int, int] | None = None  # (low, high), as print_intro showed it
 
     def set_step(self, text: str) -> None:
@@ -388,9 +390,22 @@ class PlaylistRun:
 
     def process_artist(self, index: int, artist_name: str, track_limit: int) -> Entry:
         """
+        Look up one artist and log it as done. While it runs, current_artist
+        names it, so an error that stops the run can say which artist the next
+        run retries.
+        """
+
+        self.current_artist = artist_name
+        entry = self.look_up_artist(index, artist_name, track_limit)
+        self.current_artist = None
+        return entry
+
+    def look_up_artist(self, index: int, artist_name: str, track_limit: int) -> Entry:
+        """
         Look up one artist and collect its tracks, then log the artist as done.
-        A per-artist Spotify error skips the artist (logged, so a resume doesn't
-        retry it). Rate limits and other errors stop the run.
+        A Spotify error that artist_error_kind says to skip is logged as this
+        artist's result, so a resume doesn't retry it. Any other error stops the
+        run without logging the artist, so the next run retries it.
         """
 
         try:
@@ -402,7 +417,7 @@ class PlaylistRun:
                 )
             uris = self.latest_single_tracks(index, artist, track_limit)
         except spotipy.SpotifyException as e:
-            if is_rate_limit(e):
+            if artist_error_kind(e) is ArtistErrorKind.RETRY:
                 raise
             print(f"  Spotify error: {e}")
             return self.state.record(
@@ -597,8 +612,10 @@ class PlaylistRun:
         except spotipy.SpotifyException as e:
             if is_rate_limit(e):
                 self.handle_rate_limit(e)
+            retry = f"The next run retries {self.current_artist}.\n" if self.current_artist else ""
             raise LineupError(
-                f"\n\nSpotify error while {self.current_step}: {e}\n{progress_note(self.state)}"
+                f"\n\nSpotify error while {self.current_step}: {e}\n"
+                f"{retry}{progress_note(self.state)}"
             ) from e
         except (requests.exceptions.RequestException, SpotifyOauthError) as e:
             raise LineupError(

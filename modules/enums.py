@@ -21,6 +21,13 @@ class ArtistResult(StrEnum):
         return self in (ArtistResult.EXACT, ArtistResult.PICKED)
 
 
+class ArtistErrorKind(StrEnum):
+    """What a Spotify error during an artist's lookups means for that artist."""
+
+    SKIP = "skip"  # Spotify refused this artist's request: record the artist as an error
+    RETRY = "retry"  # the service or the login failed: stop, and the next run retries it
+
+
 class ResumeChoice(StrEnum):
     """What to do with an interrupted run: ask, or the answer --resume or --discard gave."""
 
