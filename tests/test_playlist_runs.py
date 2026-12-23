@@ -206,8 +206,10 @@ def check_ctrl_c_then_resume(harness, n, reference):
     second = FakeSpotify()
     code, out = harness.run(second, answers=["y", "1"])
     assert code == 0, out
-    # Every track is added exactly once over both sessions.
-    assert first.added + second.added == reference.added or second.added == reference.added
+    # Adding is the last request, so nothing was added before the interruption,
+    # and the resumed run adds every track exactly once.
+    assert first.added == []
+    assert second.added == reference.added
     # No completed request is sent again (signing in always is).
     completed_before = set(first.calls[:-1]) - {"me"}
     assert not completed_before & set(second.calls)
