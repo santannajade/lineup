@@ -10,8 +10,17 @@ Turn a festival poster into a Spotify playlist of the lineup's newest singles.
 
 ## Prerequisites
 
-- macOS with [Homebrew](https://brew.sh)
-- Xcode Command Line Tools, for `make` and `git`: `xcode-select --install`
+- macOS or Linux. On Windows, use [WSL](https://learn.microsoft.com/windows/wsl/install)
+  and follow the Linux steps.
+- `make` and `git`:
+  - macOS: Xcode Command Line Tools, `xcode-select --install`
+  - Debian or Ubuntu: `sudo apt install make git`
+- [Tesseract](https://github.com/tesseract-ocr/tesseract) and [uv](https://docs.astral.sh/uv/):
+  - macOS: install [Homebrew](https://brew.sh), and `make install` installs both
+  - Debian or Ubuntu: `sudo apt install tesseract-ocr`, then uv with
+    `curl -LsSf https://astral.sh/uv/install.sh | sh`
+  - Other systems: Tesseract from your package manager, and uv from its
+    [install page](https://docs.astral.sh/uv/getting-started/installation/)
 - A Spotify account
 
 You don't need Python installed: uv downloads the version pinned in `.python-version`.
@@ -25,7 +34,8 @@ You don't need Python installed: uv downloads the version pinned in `.python-ver
    cd lineup
    ```
 
-2. Install everything (Tesseract, uv, the Python packages) and create `.env`:
+2. Install the Python packages and create `.env` (on macOS this also installs Tesseract and
+   uv with Homebrew; elsewhere it checks they're installed):
 
    ```bash
    make install
@@ -156,8 +166,9 @@ goes.
   run stops with progress saved, and the next run retries that artist.
 - **Rate limits:** if Spotify answers 429, the run saves its progress, prints when you can try
   again, and exits. Runs started before then exit without sending anything.
-- **Sleep:** while a run is going, the Mac is kept from idle-sleeping (`KEEP_AWAKE`). Closing
-  the lid on battery still sleeps it, so stay plugged in.
+- **Sleep:** on macOS, the computer is kept from idle-sleeping while a run is going
+  (`KEEP_AWAKE`). Closing the lid on battery still sleeps it, so stay plugged in. On other
+  systems, turn off sleep yourself for long runs.
 - **Exit codes:** `0` done, `1` error, `75` rate limited, `130` cancelled with Ctrl-C. Under
   `make` these show as `Error N`.
 
@@ -224,7 +235,7 @@ variable set in your shell overrides `.env`. Every setting has a default, so onl
 | `TRACK_LIMIT` | `3` | Max tracks per artist, from their newest singles. |
 | `MARKET` | `US` | Two-letter country code whose Spotify catalog is searched (artists, singles, tracks). A resumed run keeps the market it started with. |
 | `SPOTIFY_REQUEST_INTERVAL_SECONDS` | `30` | Seconds between Spotify requests. `0` turns pacing off. |
-| `KEEP_AWAKE` | `1` | `1` keeps the Mac awake during a playlist run, `0` doesn't. |
+| `KEEP_AWAKE` | `1` | `1` keeps the computer awake during a playlist run (macOS only), `0` doesn't. |
 
 ## Troubleshooting
 

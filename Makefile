@@ -11,7 +11,7 @@ MARKET_NOW = $(if $(MARKET),the $(MARKET) set in .env,the default US)
 .PHONY: help install ocr review playlist test lint clean
 
 help:
-	@echo "make install                              Install tesseract, uv and Python deps; create .env"
+	@echo "make install                              Install Python deps and create .env (on macOS, also tesseract and uv)"
 	@echo "make ocr IMAGE=poster.jpg [LINEUP=x.txt]  Extract text from a poster, then review it"
 	@echo "make review LINEUP=x.txt                  Review and correct an existing lineup file"
 	@echo "make playlist NAME=\"...\" LINEUP=x.txt     Create or update a Spotify playlist from a lineup file"
@@ -27,7 +27,17 @@ help:
 	@echo "make clean                                Remove .venv, Python and test caches, the saved Spotify login and interrupted runs"
 
 install:
-	brew bundle install --file=Brewfile --no-upgrade
+	@if command -v brew >/dev/null 2>&1; then \
+		echo "brew bundle install --file=Brewfile --no-upgrade"; \
+		brew bundle install --file=Brewfile --no-upgrade; \
+	else \
+		missing=""; \
+		for tool in tesseract uv; do command -v $$tool >/dev/null 2>&1 || missing="$$missing $$tool"; done; \
+		if [ -n "$$missing" ]; then \
+			echo "Not installed:$$missing. Install what's missing first: see Prerequisites in README.md."; \
+			exit 1; \
+		fi; \
+	fi
 	uv sync
 	@if [ -f .env ]; then \
 		echo ".env already exists, leaving it unchanged."; \

@@ -53,8 +53,8 @@ from modules.spotify_client import (
 
 def start_keep_awake() -> bool:
     """
-    Keep the Mac from idle-sleeping while this process runs, using macOS's
-    built-in caffeinate. `-w <pid>` makes caffeinate exit on its own when this
+    Keep the computer from idle-sleeping while this process runs, using macOS's
+    built-in caffeinate (other systems don't have it). `-w <pid>` makes caffeinate exit on its own when this
     process exits, even after a crash. Returns False if caffeinate isn't there.
     """
 
@@ -554,7 +554,7 @@ class PlaylistRun:
         self.print_summary(outcome)
 
     def print_intro(self) -> None:
-        """How long the run should take, how to stop it, and keeping the Mac awake."""
+        """How long the run should take, how to stop it, and keeping the computer awake."""
 
         low, high = self.estimate = remaining_estimate(self.state)
         interval = self.config.request_interval_seconds
@@ -572,11 +572,14 @@ class PlaylistRun:
         if self.config.keep_awake:
             if start_keep_awake():
                 print(
-                    "Keeping the Mac awake while this runs (KEEP_AWAKE=1). "
+                    "Keeping the computer awake while this runs (KEEP_AWAKE=1). "
                     "Closing the lid on battery still sleeps it."
                 )
             else:
-                print("KEEP_AWAKE=1, but caffeinate isn't available; the Mac may sleep.")
+                print(
+                    "KEEP_AWAKE=1, but keeping the computer awake only works on macOS "
+                    "(caffeinate); it may sleep during the run."
+                )
 
     def execute(self) -> RunOutcome:
         """The steps: sign in, the playlist, each artist, adding tracks, the cover."""
