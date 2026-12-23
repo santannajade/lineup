@@ -1,6 +1,8 @@
 """Small helpers for estimates, durations, release dates, errors, pacing and the description."""
 
 import argparse
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 import spotipy
@@ -8,7 +10,7 @@ import spotipy
 import playlist
 from modules import config, estimate, playlist_run, spotify_client
 from modules.enums import ArtistErrorKind, ResumeChoice
-from modules.run_state import RunState
+from modules.run_state import COVER_KEY, PLAYLIST_KEY, RunState
 
 
 @pytest.mark.parametrize(
@@ -38,6 +40,25 @@ def test_request_estimate():
     # low:  profile + playlist page + 2 * (search, singles, 1 lookup) + 1 batch = 9
     # high: profile + playlist page + create + 2 * (search, singles, 3 lookups) + 1 batch = 14
     assert estimate.request_estimate(2, 3) == (9, 14)
+
+
+def saved_run(tmp_path, run_inputs, photo=None):
+    """A saved run of the test lineup with the playlist found and no artist done yet."""
+    state = RunState(tmp_path / "s.json", replace(run_inputs, photo=photo))
+    state.record("playlist", PLAYLIST_KEY, id="pl1", name="Test PL", created=True)
+    return state
+
+
+def test_the_remaining_estimate_counts_a_cover_not_yet_uploaded(tmp_path, run_inputs):
+    without = playlist_run.remaining_estimate(saved_run(tmp_path, run_inputs))
+    with_photo = saved_run(tmp_path, run_inputs, photo="/posters/poster.jpg")
+    low, high = playlist_run.remaining_estimate(with_photo)
+    assert (low, high) == (without[0], without[1] + 1)
+    lines = playlist.describe_saved_run(with_photo, 0, Path(run_inputs.lineup_file))
+    assert f"  Remaining: about {low}-{high} requests." in lines
+
+    with_photo.record("cover", COVER_KEY, uploaded=True)
+    assert playlist_run.remaining_estimate(with_photo) == without
 
 
 def test_request_estimate_for_a_resumed_run_skips_the_playlist():

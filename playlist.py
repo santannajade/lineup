@@ -38,7 +38,7 @@ from modules.estimate import (
     requests_text,
 )
 from modules.lineup_file import duplicate_groups, read_lineup, same_name
-from modules.playlist_run import PlaylistRun, display_path, run_progress
+from modules.playlist_run import PlaylistRun, display_path, remaining_estimate, run_progress
 from modules.run_state import (
     PLAYLIST_KEY,
     RunInputs,
@@ -140,10 +140,7 @@ def describe_saved_run(state: RunState, interval: float, artist_file: Path) -> l
     if state.operations and state.operations[-1]["op"] == "rate_limited":
         lines.append("It stopped on a Spotify rate limit (429); that wait has passed.")
 
-    playlist_known = state.get(PLAYLIST_KEY) is not None
-    low, high = request_estimate(
-        len(lineup) - done, state.inputs.track_limit_per_artist, playlist_known
-    )
+    low, high = remaining_estimate(state)
     if interval > 0:
         lines.append(
             f"  Remaining: about {low}-{high} requests, "

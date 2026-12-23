@@ -178,6 +178,18 @@ def run_progress(state: RunState) -> tuple[int, int, str | None]:
     return len(finished), len(skipped), next_name
 
 
+def remaining_estimate(state: RunState) -> tuple[int, int]:
+    """(low, high) requests left in a run: the artists not done yet, the playlist
+    lookup if it hasn't happened, and the cover if one was asked for and not uploaded."""
+
+    done, _, _ = run_progress(state)
+    return request_estimate(
+        len(state.inputs.lineup) - done, state.inputs.track_limit_per_artist,
+        playlist_known=state.get(PLAYLIST_KEY) is not None,
+        cover=bool(state.inputs.photo) and state.get(COVER_KEY) is None,
+    )
+
+
 def progress_note(state: RunState) -> str:
     if state.exists():
         # Save again so the timer includes the time since the last logged step.
@@ -530,13 +542,7 @@ class PlaylistRun:
     def print_intro(self) -> None:
         """How long the run should take, how to stop it, and keeping the Mac awake."""
 
-        lineup = self.state.inputs.lineup
-        done, _, _ = run_progress(self.state)
-        low, high = self.estimate = request_estimate(
-            len(lineup) - done, self.state.inputs.track_limit_per_artist,
-            self.state.get(PLAYLIST_KEY) is not None,
-            cover=bool(self.state.inputs.photo) and self.state.get(COVER_KEY) is None,
-        )
+        low, high = self.estimate = remaining_estimate(self.state)
         interval = self.config.request_interval_seconds
         if interval > 0:
             print(f"Pacing: 1 Spotify request every {interval:g}s, "
