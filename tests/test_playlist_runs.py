@@ -541,6 +541,45 @@ def test_the_step_names_the_page_of_singles(harness):
     assert harness.saved()["operations"][-1]["request"] == "listing singles for Alpha (page 2)"
 
 
+def alpha_tracks(fake):
+    return [uri for uri in fake.added if uri.startswith("spotify:track:a1-")]
+
+
+def test_tracks_are_collected_across_pages_of_singles(harness):
+    fake = FakeSpotify(album_pages=ALPHA_TWO_PAGES)
+    code, out = harness.run(fake, answers=["1"])
+    assert code == 0, out
+    # Both tracks of the newest single on page 1, then one from page 2 for the limit of 3.
+    assert alpha_tracks(fake) == [
+        "spotify:track:a1-p1-0", "spotify:track:a1-p1-1", "spotify:track:a1-p2-0",
+    ]
+
+
+def test_ctrl_c_between_pages_resumes_without_fetching_page_1_again(harness):
+    uninterrupted = FakeSpotify(album_pages=ALPHA_TWO_PAGES)
+    harness.run(uninterrupted, answers=["1"])
+
+    # Request 7 is Alpha's second page (see test_the_step_names_the_page_of_singles).
+    first = FakeSpotify(album_pages=ALPHA_TWO_PAGES, fail_at=7, fail_with=KeyboardInterrupt())
+    code, out = harness.run(first, answers=["1"])
+    assert code == errors.EXIT_CANCELLED, out
+
+    resumed = FakeSpotify(album_pages=ALPHA_TWO_PAGES)
+    code, out = harness.run(resumed, answers=["y", "1"])
+    assert code == 0, out
+    assert resumed.calls[:2] == ["me", "next"]  # straight to page 2
+    assert "albums:a1" not in resumed.calls
+    assert resumed.added == uninterrupted.added
+
+
+def test_an_artist_whose_singles_run_out_gets_fewer_tracks(harness):
+    one_single = {"a1": [[{"id": "a1-only", "name": "Only", "release_date": "2026"}]]}
+    fake = FakeSpotify(album_pages=one_single)
+    code, out = harness.run(fake, answers=["1"])
+    assert code == 0, out
+    assert alpha_tracks(fake) == ["spotify:track:a1-only-0", "spotify:track:a1-only-1"]
+
+
 def test_a_single_with_no_tracks_by_the_artist_is_logged(harness):
     code, out = harness.run(FakeSpotify(uncredited={"a1-new"}), answers=["1"])
     assert code == 0, out
