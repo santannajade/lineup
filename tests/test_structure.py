@@ -6,7 +6,7 @@ import pytest
 
 from modules.config import REPO_ROOT
 
-ROOT_SCRIPTS = ["ocr", "review", "playlist"]
+ROOT_SCRIPTS = ["ocr", "review", "playlist", "score_ocr"]
 
 
 def imported_modules(path):

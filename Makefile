@@ -8,7 +8,7 @@ TRACK_LIMIT_NOW = $(if $(TRACK_LIMIT),the $(TRACK_LIMIT) set in .env,the default
 MARKET_NOW = $(if $(MARKET),the $(MARKET) set in .env,the default US)
 
 .DEFAULT_GOAL := help
-.PHONY: help install ocr review playlist test lint clean
+.PHONY: help install ocr review playlist test lint ocr-score clean
 
 help:
 	@echo "make install                              Install Python deps and create .env (on macOS, also tesseract and uv)"
@@ -24,6 +24,7 @@ help:
 	@echo "make test                                 Run the test suite (no Spotify requests; ignores your .env and login)"
 	@echo "    add UPDATE_FIXTURES=1                 ...re-record the OCR fixture from real Tesseract first (review with git diff)"
 	@echo "make lint                                 Check the code with ruff (lint, formatting) and mypy (types)"
+	@echo "make ocr-score                            Score OCR on the sample posters with known lineups (needs Tesseract)"
 	@echo "make clean                                Remove .venv, Python and test caches, the saved Spotify login and interrupted runs"
 
 install:
@@ -65,6 +66,9 @@ lint:
 	uv run ruff check .
 	uv run ruff format --check .
 	uv run mypy
+
+ocr-score:
+	uv run score_ocr.py --missed
 
 clean:
 	rm -rf .venv

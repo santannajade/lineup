@@ -10,40 +10,15 @@ instead. The saved file has one entry per line, the format playlist.py reads.
 import argparse
 import sys
 from pathlib import Path
-from typing import Any
 
 import pytesseract
 from PIL import Image, UnidentifiedImageError
 
 from modules.errors import EXIT_ERROR, EXIT_OK
 from modules.lineup_file import print_saved, save_lineup
+from modules.poster_ocr import OcrSettings, group_lines, read_words
 from modules.review_flow import run_review
-from modules.split_guess import Word
 from modules.terminal import confirm_overwrite, is_interactive
-
-
-def group_lines(data: dict[str, list[Any]]) -> list[list[Word]]:
-    """
-    Group Tesseract's word-level output (image_to_data) into lines.
-    Returns a list of lines, each a list of Words with their positions,
-    in reading order.
-    """
-
-    lines: dict[tuple[int, int, int], list[Word]] = {}
-    for i, text in enumerate(data["text"]):
-        text = text.strip()
-        if not text:
-            continue
-        key = (data["block_num"][i], data["par_num"][i], data["line_num"][i])
-        lines.setdefault(key, []).append(
-            Word(
-                text=text,
-                left=data["left"][i],
-                width=data["width"][i],
-                height=data["height"][i],
-            )
-        )
-    return list(lines.values())
 
 
 def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
@@ -110,11 +85,7 @@ def main(argv: list[str] | None = None) -> None:
             print(f"Image dimensions: {image.size}")
             print(f"OCR language: {args.lang}")
 
-            # Extract text word by word, with positions. One OCR pass gives the
-            # lines, the word gaps used to guess splits, and confidence scores.
-            data = pytesseract.image_to_data(
-                image, lang=args.lang, timeout=60, output_type=pytesseract.Output.DICT
-            )
+            data = read_words(image, OcrSettings(lang=args.lang))
 
         line_words = group_lines(data)
         lines = [" ".join(word.text for word in words) for words in line_words]

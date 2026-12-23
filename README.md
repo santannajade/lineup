@@ -200,11 +200,25 @@ make test UPDATE_FIXTURES=1
 git diff tests/fixtures
 ```
 
+### OCR scores
+
+```bash
+make ocr-score
+```
+
+Runs real Tesseract on each poster in `samples/` that has a known lineup
+(`<poster>.expected.txt`), and prints how many of its names were read, and which were missed.
+A name counts when its words come out in order; case, accents and punctuation are ignored.
+Use it to compare OCR settings by numbers: try Tesseract options with, for example,
+`uv run score_ocr.py --psm 6 -c load_system_dawg=0` (see `uv run score_ocr.py --help`).
+Scores move by a name or two from noise alone.
+
 ## Files
 
 | Path | What it is |
 |---|---|
 | `ocr.py`, `review.py`, `playlist.py` | One script per step (`make ocr`, `make review`, `make playlist`). |
+| `score_ocr.py` | Scores OCR settings on the sample posters (`make ocr-score`). |
 | `modules/` | Code the scripts share, imported by them and never run directly. |
 | `modules/config.py` | Reads the settings from `.env` and the environment. |
 | `modules/spotify_client.py` | Signs in to Spotify and paces the requests. |
@@ -215,10 +229,12 @@ git diff tests/fixtures
 | `modules/review_flow.py` | The interactive review steps, used by `make ocr` and `make review`. |
 | `modules/lineup_file.py` | Reads and saves lineup files (one artist per line). |
 | `modules/terminal.py` | Asks before overwriting a file, when there's a terminal to ask in. |
+| `modules/poster_ocr.py` | Reads a poster with Tesseract, and the settings it uses. |
+| `modules/ocr_score.py` | Scores OCR text against a poster's known lineup. |
 | `modules/split_guess.py` | Guesses where names split on an OCR line, for the review step. |
 | `modules/errors.py` | The errors that stop a script, and its exit codes. |
 | `modules/enums.py` | Enums the modules share, like how each artist in a run ended up. |
-| `samples/` | The sample poster and its reviewed lineup (`fresh_start_2027`), a 3-artist lineup for quick real playlist runs (`small_lineup.txt`), and three harder posters kept for OCR tuning. |
+| `samples/` | The sample poster and its reviewed lineup (`fresh_start_2027`), a 3-artist lineup for quick real playlist runs (`small_lineup.txt`), three harder posters kept for OCR tuning, and each scored poster's known lineup (`<poster>.expected.txt`, for `make ocr-score`). |
 | `tests/` | The test suite (`make test`) and the recorded OCR output it uses (`tests/fixtures/`). |
 
 ## Configuration

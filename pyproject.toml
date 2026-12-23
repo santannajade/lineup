@@ -35,7 +35,7 @@ extend-select = ["I", "N", "SIM"]
 ignore = ["N818"]
 
 [tool.mypy]
-files = ["ocr.py", "review.py", "playlist.py", "modules"]
+files = ["ocr.py", "review.py", "playlist.py", "score_ocr.py", "modules"]
 disallow_untyped_defs = true # every function in the code has type hints
 check_untyped_defs = true
 warn_unused_ignores = true

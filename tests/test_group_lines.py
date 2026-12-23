@@ -1,6 +1,6 @@
-"""ocr.py: grouping Tesseract's word-level output into lines (group_lines)."""
+"""modules/poster_ocr.py: grouping Tesseract's word-level output into lines (group_lines)."""
 
-from ocr import group_lines
+from modules.poster_ocr import group_lines
 
 
 def tesseract_data(words):
