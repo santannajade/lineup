@@ -21,7 +21,7 @@ from modules.enums import ArtistErrorKind
 # What the login may do. Playlists are created public: Spotify ignores a request
 # for a private one (see get_or_create_playlist), so the login can change both kinds.
 SCOPE = (
-    "user-library-read playlist-read-private "
+    "playlist-read-private "
     "playlist-modify-public playlist-modify-private "
     "ugc-image-upload"  # the playlist cover (--photo)
 )

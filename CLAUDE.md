@@ -82,8 +82,6 @@ Spotify call, and update it when you change one.
     own, whichever way it's set. New playlists are public (see below), but you may have made
     one private in the app.
   - `ugc-image-upload`: setting the cover from `PHOTO`.
-  - `user-library-read`: not used by any code. Remove it the next time the scopes change
-    (a scope change can make spotipy ask you to sign in again), and don't rely on it meanwhile.
 
 ### Pacing and rate limits
 - `SPOTIFY_REQUEST_INTERVAL_SECONDS` (default 30) spaces requests out. Spotify doesn't publish
