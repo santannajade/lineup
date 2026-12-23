@@ -38,6 +38,7 @@ class Harness:
     def __init__(self, tmp_path, monkeypatch, capsys):
         self.monkeypatch = monkeypatch
         self.capsys = capsys
+        tmp_path.mkdir(parents=True, exist_ok=True)
         self.lineup = tmp_path / "lineup.txt"
         self.lineup.write_text("\n".join(LINEUP) + "\n")
         runs = tmp_path / ".runs"
@@ -89,9 +90,10 @@ class Harness:
     def saved(self):
         return json.loads(self.state_path.read_text())
 
-    def interrupt_at(self, n):
-        """Start a run that's interrupted by Ctrl-C at request n."""
-        code, out = self.run(FakeSpotify(fail_at=n, fail_with=KeyboardInterrupt()), answers=["1"])
+    def interrupt_on(self, name):
+        """Start a run that's interrupted by Ctrl-C at the request named `name`."""
+        fake = FakeSpotify(fail_on=name, fail_with=KeyboardInterrupt())
+        code, out = self.run(fake, answers=["1"])
         assert code == errors.EXIT_CANCELLED, out
 
 
@@ -178,15 +180,26 @@ def test_dry_run_sends_nothing_and_saves_nothing(harness):
 
 # --- Interrupt and resume -----------------------------------------------------
 
-@pytest.mark.parametrize("n", range(1, REFERENCE_REQUESTS + 1))
-def test_ctrl_c_at_any_request_then_resume(harness, expected_tracks, n):
+def test_ctrl_c_at_any_request_then_resume(tmp_path, monkeypatch, capsys, subtests):
+    # One uninterrupted run gives the requests to interrupt at, so this follows the flow.
+    reference = FakeSpotify()
+    code, out = Harness(tmp_path / "reference", monkeypatch, capsys).run(reference, answers=["1"])
+    assert code == 0, out
+
+    for n in range(1, reference.request_count + 1):
+        with subtests.test(n=n, request=reference.calls[n - 1]):
+            check_ctrl_c_then_resume(Harness(tmp_path / str(n), monkeypatch, capsys), n, reference)
+
+
+def check_ctrl_c_then_resume(harness, n, reference):
     first = FakeSpotify(fail_at=n, fail_with=KeyboardInterrupt())
     code, out = harness.run(first, answers=["1"])
     assert code == errors.EXIT_CANCELLED, out
 
     if not harness.state_path.exists():
         # Interrupted before anything was worth saving (signing in, finding the playlist).
-        assert n <= 3 and "nothing was saved" in out, out
+        assert reference.calls[n - 1] in ("me", "playlists", "create"), out
+        assert "nothing was saved" in out, out
         return
     assert "Progress saved to" in out
 
@@ -194,7 +207,7 @@ def test_ctrl_c_at_any_request_then_resume(harness, expected_tracks, n):
     code, out = harness.run(second, answers=["y", "1"])
     assert code == 0, out
     # Every track is added exactly once over both sessions.
-    assert first.added + second.added == expected_tracks or second.added == expected_tracks
+    assert first.added + second.added == reference.added or second.added == reference.added
     # No completed request is sent again (signing in always is).
     completed_before = set(first.calls[:-1]) - {"me"}
     assert not completed_before & set(second.calls)
@@ -214,7 +227,7 @@ def test_ctrl_c_at_the_artist_choice_asks_again_on_resume(harness):
 
 
 def test_an_answered_artist_choice_is_not_asked_again(harness):
-    harness.interrupt_at(14)  # after Gamma's choice
+    harness.interrupt_on("albums:g1")  # after Gamma's choice
     assert any(op["op"] == "pick" for op in harness.saved()["operations"])
 
     code, out = harness.run(FakeSpotify(), answers=["y"])
@@ -224,7 +237,7 @@ def test_an_answered_artist_choice_is_not_asked_again(harness):
 
 
 def test_resume_uses_the_saved_inputs_even_if_the_lineup_changed(harness):
-    harness.interrupt_at(5)
+    harness.interrupt_on("albums:a1")
     harness.lineup.write_text("Alpha\nBeta\n")
 
     code, out = harness.run(FakeSpotify(), answers=["y", "1"])
@@ -241,7 +254,7 @@ def test_the_timer_counts_running_time_across_sessions(harness, monkeypatch):
         clock[0] += 10
 
     code, out = harness.run(
-        FakeSpotify(fail_at=8, fail_with=KeyboardInterrupt(), on_request=tick), answers=["1"]
+        FakeSpotify(fail_on="search:artist:Beta", fail_with=KeyboardInterrupt(), on_request=tick), answers=["1"]
     )
     assert code == errors.EXIT_CANCELLED, out
     assert "Time so far:" in out
@@ -271,7 +284,7 @@ def test_every_lookup_uses_the_market_setting(harness, monkeypatch):
 
 def test_a_resumed_run_keeps_its_market_and_says_so(harness, monkeypatch):
     monkeypatch.setenv("MARKET", "GB")
-    harness.interrupt_at(5)
+    harness.interrupt_on("albums:a1")
 
     monkeypatch.setenv("MARKET", "US")
     resumed = FakeSpotify()
@@ -282,14 +295,14 @@ def test_a_resumed_run_keeps_its_market_and_says_so(harness, monkeypatch):
 
 
 def test_the_resume_prompt_has_no_market_note_when_it_is_unchanged(harness):
-    harness.interrupt_at(5)
+    harness.interrupt_on("albums:a1")
     code, out = harness.run(FakeSpotify(), answers=["y", "1"])
     assert code == 0, out
     assert "MARKET is now" not in out
 
 
 def test_prompt_asks_again_until_y_or_n_and_n_starts_fresh(harness):
-    harness.interrupt_at(5)
+    harness.interrupt_on("albums:a1")
 
     fresh = FakeSpotify()
     code, out = harness.run(fresh, ["--playlist", "Other PL"], answers=["", "maybe", "n", "1"])
@@ -301,7 +314,7 @@ def test_prompt_asks_again_until_y_or_n_and_n_starts_fresh(harness):
 
 
 def test_y_resumes_the_saved_playlist_even_with_another_name(harness):
-    harness.interrupt_at(5)
+    harness.interrupt_on("albums:a1")
 
     resumed = FakeSpotify()
     code, out = harness.run(resumed, ["--playlist", "Other PL"], answers=["y", "1"])
@@ -311,7 +324,7 @@ def test_y_resumes_the_saved_playlist_even_with_another_name(harness):
 
 
 def test_end_of_input_at_the_prompt_changes_nothing(harness):
-    harness.interrupt_at(5)
+    harness.interrupt_on("albums:a1")
     before = harness.state_path.read_text()
 
     code, out = harness.run(FakeSpotify(), answers=[])
@@ -320,21 +333,21 @@ def test_end_of_input_at_the_prompt_changes_nothing(harness):
 
 
 def test_resume_flag_skips_the_prompt(harness):
-    harness.interrupt_at(5)
+    harness.interrupt_on("albums:a1")
     code, out = harness.run(FakeSpotify(), ["--resume"], answers=["1"])
     assert code == 0, out
     assert "Resuming (--resume)" in out
 
 
 def test_discard_flag_skips_the_prompt(harness):
-    harness.interrupt_at(5)
+    harness.interrupt_on("albums:a1")
     code, out = harness.run(FakeSpotify(), ["--discard"], answers=["1"])
     assert code == 0, out
     assert "Discarding the saved run (--discard)" in out
 
 
 def test_without_a_terminal_it_resumes(harness):
-    harness.interrupt_at(5)
+    harness.interrupt_on("albums:a1")
     harness.stdin.interactive = False
     code, out = harness.run(FakeSpotify(), answers=["1"])
     assert code == 0, out
@@ -342,7 +355,7 @@ def test_without_a_terminal_it_resumes(harness):
 
 
 def test_a_same_named_lineup_in_another_folder_shows_both_paths(harness, tmp_path):
-    harness.interrupt_at(5)
+    harness.interrupt_on("albums:a1")
     other = tmp_path / "other" / "lineup.txt"
     other.parent.mkdir()
     other.write_text("Delta\n")
@@ -355,7 +368,7 @@ def test_a_same_named_lineup_in_another_folder_shows_both_paths(harness, tmp_pat
 # --- Rate limits --------------------------------------------------------------
 
 def test_a_429_saves_progress_and_exits_75(harness):
-    code, out = harness.run(FakeSpotify(fail_at=8, fail_with=rate_limit_error()), answers=["1"])
+    code, out = harness.run(FakeSpotify(fail_on="search:artist:Beta", fail_with=rate_limit_error()), answers=["1"])
     assert code == errors.EXIT_RATE_LIMITED, out
 
     operations = harness.saved()["operations"]
@@ -368,7 +381,7 @@ def test_a_429_saves_progress_and_exits_75(harness):
 
 
 def test_runs_before_the_wait_is_over_send_nothing(harness):
-    harness.run(FakeSpotify(fail_at=8, fail_with=rate_limit_error()), answers=["1"])
+    harness.run(FakeSpotify(fail_on="search:artist:Beta", fail_with=rate_limit_error()), answers=["1"])
     before = harness.state_path.read_text()
 
     fake = FakeSpotify()
@@ -388,7 +401,7 @@ def test_runs_before_the_wait_is_over_send_nothing(harness):
 
 
 def test_after_the_wait_the_run_resumes_with_the_429_request(harness):
-    harness.run(FakeSpotify(fail_at=8, fail_with=rate_limit_error()), answers=["1"])
+    harness.run(FakeSpotify(fail_on="search:artist:Beta", fail_with=rate_limit_error()), answers=["1"])
     allow_requests_again(harness)
 
     resumed = FakeSpotify()
@@ -401,7 +414,7 @@ def test_after_the_wait_the_run_resumes_with_the_429_request(harness):
 
 def test_a_429_without_retry_after_is_logged_but_not_blocking(harness):
     code, out = harness.run(
-        FakeSpotify(fail_at=8, fail_with=rate_limit_error(retry_after=None)), answers=["1"]
+        FakeSpotify(fail_on="search:artist:Beta", fail_with=rate_limit_error(retry_after=None)), answers=["1"]
     )
     assert code == errors.EXIT_RATE_LIMITED, out
     assert harness.saved()["operations"][-1]["not_before"] is None
@@ -413,7 +426,7 @@ def test_a_429_without_retry_after_is_logged_but_not_blocking(harness):
 
 def test_a_429_on_the_first_request_saves_the_inputs(harness):
     code, out = harness.run(
-        FakeSpotify(fail_at=1, fail_with=rate_limit_error(retry_after="5")), answers=["1"]
+        FakeSpotify(fail_on="me", fail_with=rate_limit_error(retry_after="5")), answers=["1"]
     )
     assert code == errors.EXIT_RATE_LIMITED, out
     assert [op["op"] for op in harness.saved()["operations"]] == ["rate_limited"]
@@ -423,7 +436,7 @@ def test_a_429_on_the_first_request_saves_the_inputs(harness):
 
 def test_a_429_at_the_add_step_resumes_with_only_the_add(harness, expected_tracks):
     code, out = harness.run(
-        FakeSpotify(fail_at=REFERENCE_REQUESTS, fail_with=rate_limit_error(retry_after="0")),
+        FakeSpotify(fail_on="add", fail_with=rate_limit_error(retry_after="0")),
         answers=["1"],
     )
     assert code == errors.EXIT_RATE_LIMITED, out
@@ -435,18 +448,13 @@ def test_a_429_at_the_add_step_resumes_with_only_the_add(harness, expected_track
     assert resumed.added == expected_tracks
 
 
-# Requests in a fresh run of the test lineup: Beta's search, then Beta's singles list.
-BETA_SEARCH = 8
-BETA_SINGLES = 9
-
-
 def spotify_error(status):
     return spotipy.SpotifyException(status, -1, f"HTTP {status}")
 
 
 def test_a_refused_artist_request_skips_the_artist(harness):
     code, out = harness.run(
-        FakeSpotify(fail_at=BETA_SEARCH, fail_with=spotify_error(404)), answers=["1"]
+        FakeSpotify(fail_on="search:artist:Beta", fail_with=spotify_error(404)), answers=["1"]
     )
     assert code == 0, out
     assert "  - Beta (Spotify error)" in out  # listed with the skipped artists
@@ -454,7 +462,7 @@ def test_a_refused_artist_request_skips_the_artist(harness):
 
 def test_a_server_error_stops_and_the_next_run_retries_the_artist(harness, expected_tracks):
     code, out = harness.run(
-        FakeSpotify(fail_at=BETA_SINGLES, fail_with=spotify_error(500)), answers=["1"]
+        FakeSpotify(fail_on="albums:b1", fail_with=spotify_error(500)), answers=["1"]
     )
     assert code == errors.EXIT_ERROR, out
     assert "The next run retries Beta." in out
@@ -469,10 +477,11 @@ def test_a_server_error_stops_and_the_next_run_retries_the_artist(harness, expec
 
 
 def test_a_skipped_artist_is_not_retried_on_resume(harness):
-    first = FakeSpotify(fail_at=BETA_SEARCH, fail_with=spotify_error(404))
+    first = FakeSpotify(fail_on="search:artist:Beta", fail_with=spotify_error(404))
 
     def interrupt_later():
-        if first.request_count == BETA_SEARCH + 2:
+        # Runs before each request is logged, so calls[-1] is the one before it.
+        if first.calls[-1:] == ["search:artist:Beta"]:
             raise KeyboardInterrupt
 
     first.on_request = interrupt_later
@@ -534,8 +543,8 @@ def test_each_page_of_singles_is_logged(harness):
 
 
 def test_the_step_names_the_page_of_singles(harness):
-    # Request 7 is Alpha's second page: me, playlists, create, search, page 1, a lookup, page 2.
-    fake = FakeSpotify(album_pages=ALPHA_TWO_PAGES, fail_at=7, fail_with=rate_limit_error())
+    # Alpha's page 2 is the run's first "next" request.
+    fake = FakeSpotify(album_pages=ALPHA_TWO_PAGES, fail_on="next", fail_with=rate_limit_error())
     code, out = harness.run(fake, answers=["1"])
     assert code == errors.EXIT_RATE_LIMITED, out
     assert harness.saved()["operations"][-1]["request"] == "listing singles for Alpha (page 2)"
@@ -559,8 +568,7 @@ def test_ctrl_c_between_pages_resumes_without_fetching_page_1_again(harness):
     uninterrupted = FakeSpotify(album_pages=ALPHA_TWO_PAGES)
     harness.run(uninterrupted, answers=["1"])
 
-    # Request 7 is Alpha's second page (see test_the_step_names_the_page_of_singles).
-    first = FakeSpotify(album_pages=ALPHA_TWO_PAGES, fail_at=7, fail_with=KeyboardInterrupt())
+    first = FakeSpotify(album_pages=ALPHA_TWO_PAGES, fail_on="next", fail_with=KeyboardInterrupt())
     code, out = harness.run(first, answers=["1"])
     assert code == errors.EXIT_CANCELLED, out
 
@@ -618,7 +626,7 @@ def test_a_single_with_no_tracks_by_the_artist_is_logged(harness):
 
 
 def test_a_resume_logs_no_request_for_work_from_the_saved_run(harness):
-    harness.interrupt_at(6)  # Alpha's singles page (request 5) is saved
+    harness.interrupt_on("tracks:a1-new")  # Alpha's singles page is saved
     code, out = harness.run(FakeSpotify(), answers=["y", "1"])
     assert code == 0, out
     assert "Listing singles" not in artist_section(out, 1)
@@ -649,7 +657,7 @@ def test_a_cost_constant_changes_the_dry_run_table_and_the_estimate(harness, mon
 
 def test_a_network_error_exits_1_and_keeps_progress(harness):
     error = requests.exceptions.ConnectionError("boom")
-    code, out = harness.run(FakeSpotify(fail_at=5, fail_with=error), answers=["1"])
+    code, out = harness.run(FakeSpotify(fail_on="albums:a1", fail_with=error), answers=["1"])
     assert code == errors.EXIT_ERROR, out
     assert "Progress saved" in out
     assert harness.state_path.exists()
@@ -657,7 +665,7 @@ def test_a_network_error_exits_1_and_keeps_progress(harness):
 
 def test_an_unexpected_error_keeps_progress_and_shows_its_traceback(harness):
     with pytest.raises(ValueError, match="a bug"):
-        harness.run(FakeSpotify(fail_at=5, fail_with=ValueError("a bug")), answers=["1"])
+        harness.run(FakeSpotify(fail_on="albums:a1", fail_with=ValueError("a bug")), answers=["1"])
     out = harness.capsys.readouterr().out
     assert "Unexpected error while listing singles for Alpha" in out
     assert "Progress saved" in out
@@ -666,7 +674,7 @@ def test_an_unexpected_error_keeps_progress_and_shows_its_traceback(harness):
 
 def test_an_error_at_the_add_step_exits_1_and_keeps_progress(harness):
     error = spotipy.SpotifyException(403, -1, "forbidden")
-    code, out = harness.run(FakeSpotify(fail_at=REFERENCE_REQUESTS, fail_with=error), answers=["1"])
+    code, out = harness.run(FakeSpotify(fail_on="add", fail_with=error), answers=["1"])
     assert code == errors.EXIT_ERROR, out
     assert harness.state_path.exists()
     assert "The next run retries" not in out  # every artist was done
@@ -803,7 +811,7 @@ def test_a_missing_photo_stops_before_any_request(harness, tmp_path):
 
 def test_a_refused_cover_warns_and_the_run_still_finishes(harness, photo):
     error = spotipy.SpotifyException(400, -1, "bad image")
-    fake = FakeSpotify(fail_at=REFERENCE_REQUESTS + 1, fail_with=error)
+    fake = FakeSpotify(fail_on="cover", fail_with=error)
     code, out = harness.run(fake, ["--photo", str(photo)], answers=["1"])
     assert code == 0, out
     assert "Spotify refused the cover image (400)" in out
@@ -813,7 +821,7 @@ def test_a_refused_cover_warns_and_the_run_still_finishes(harness, photo):
 
 def test_a_429_at_the_cover_resumes_with_only_the_cover(harness, photo):
     code, out = harness.run(
-        FakeSpotify(fail_at=REFERENCE_REQUESTS + 1, fail_with=rate_limit_error(retry_after="0")),
+        FakeSpotify(fail_on="cover", fail_with=rate_limit_error(retry_after="0")),
         ["--photo", str(photo)], answers=["1"],
     )
     assert code == errors.EXIT_RATE_LIMITED, out
@@ -825,7 +833,7 @@ def test_a_429_at_the_cover_resumes_with_only_the_cover(harness, photo):
 
 
 def test_a_photo_removed_before_resuming_warns_and_finishes(harness, photo):
-    harness.run(FakeSpotify(fail_at=8, fail_with=KeyboardInterrupt()),
+    harness.run(FakeSpotify(fail_on="search:artist:Beta", fail_with=KeyboardInterrupt()),
                 ["--photo", str(photo)], answers=["1"])
     photo.unlink()
 

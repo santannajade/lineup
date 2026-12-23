@@ -26,10 +26,13 @@ ARTISTS = {
 
 
 class FakeSpotify:
-    def __init__(self, fail_at=None, fail_with=None, playlists=None, on_request=None,
+    def __init__(self, fail_at=None, fail_with=None, fail_on=None, playlists=None, on_request=None,
                  playlist_pages=None, album_pages=None, uncredited=(), same_tracks_as=None):
         self.request_count = 0
+        # Raise `fail_with` at request number `fail_at`, or at the first request named
+        # `fail_on` (a name in `calls`, e.g. "search:artist:Beta").
         self.fail_at = fail_at
+        self.fail_on = fail_on
         self.fail_with = fail_with
         self.calls = []  # one name per request, in order
         self.added = []  # track URIs added to the playlist
@@ -50,7 +53,10 @@ class FakeSpotify:
             self.on_request()
         self.request_count += 1
         self.calls.append(name)
-        if self.fail_at is not None and self.request_count == self.fail_at:
+        failing = self.request_count == self.fail_at or (
+            name == self.fail_on and self.calls.count(name) == 1
+        )
+        if failing:
             raise self.fail_with
 
     def current_user(self):
