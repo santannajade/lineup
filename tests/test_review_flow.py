@@ -2,7 +2,6 @@
 
 import pytest
 
-from modules import review_flow
 from modules.review_flow import (
     QuitReview,
     ask,
@@ -15,35 +14,6 @@ from modules.review_flow import (
 from modules.split_guess import Word
 
 QUIT_PROMPT = "  Quit without saving? [y/N] "
-
-
-@pytest.fixture
-def prompts(monkeypatch):
-    """
-    Script the answers to the review's prompts. Call it with the answers in order;
-    "^C" presses Ctrl-C and "^D" presses Ctrl-D. Running out of answers is Ctrl-D.
-    Returns the list of (prompt, pre-filled text) the review asked, filled in as
-    it runs.
-    """
-
-    asked = []
-
-    def script(*answers):
-        remaining = iter(answers)
-
-        def fake_prompt(prompt, default=""):
-            asked.append((prompt, default))
-            answer = next(remaining, "^D")
-            if answer == "^C":
-                raise KeyboardInterrupt
-            if answer == "^D":
-                raise EOFError
-            return answer
-
-        monkeypatch.setattr(review_flow, "toolkit_prompt", fake_prompt)
-        return asked
-
-    return script
 
 
 def test_split_names_trims_and_drops_empty_entries():

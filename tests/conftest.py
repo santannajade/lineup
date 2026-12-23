@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from fake_spotify import LINEUP
+from modules import review_flow, terminal
 from modules.run_state import RunInputs
 from ocr_fixture import SAMPLE_OCR, record_sample_ocr, tesseract_installed
 
@@ -37,6 +38,37 @@ def isolated_env(monkeypatch, tmp_path):
         monkeypatch.setenv(key, value)
     monkeypatch.setenv("SPOTIFY_CACHE_PATH", str(tmp_path / "spotify-cache"))
     return tmp_path
+
+
+@pytest.fixture
+def prompts(monkeypatch):
+    """
+    Script the answers to the review's prompts. Call it with the answers in order;
+    "^C" presses Ctrl-C and "^D" presses Ctrl-D. Running out of answers is Ctrl-D.
+    Returns the list of (prompt, pre-filled text) the review asked, filled in as
+    it runs.
+    """
+
+    asked = []
+
+    def script(*answers):
+        remaining = iter(answers)
+
+        def fake_prompt(prompt, default=""):
+            asked.append((prompt, default))
+            answer = next(remaining, "^D")
+            if answer == "^C":
+                raise KeyboardInterrupt
+            if answer == "^D":
+                raise EOFError
+            return answer
+
+        # The review's prompts and the overwrite question share the script.
+        monkeypatch.setattr(review_flow, "toolkit_prompt", fake_prompt)
+        monkeypatch.setattr(terminal, "toolkit_prompt", fake_prompt)
+        return asked
+
+    return script
 
 
 @pytest.fixture
