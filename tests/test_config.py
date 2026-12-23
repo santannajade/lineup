@@ -35,6 +35,13 @@ def test_defaults_when_settings_are_unset(monkeypatch):
     assert config.market == "US"
 
 
+def test_the_tests_never_read_your_env_or_login(tmp_path):
+    # conftest's settings replace .env, and the login cache is in the test's own folder.
+    config = load_config()
+    assert config.client_id == "test-client-id"
+    assert config.cache_path == tmp_path / "spotify-cache"
+
+
 def test_repo_root_is_the_folder_with_the_makefile():
     # modules/config.py is one level down; .env, .cache and .runs live at the root.
     assert (REPO_ROOT / "Makefile").exists()
