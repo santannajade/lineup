@@ -2,6 +2,8 @@
 name = "lineup"
 version = "0.1.0"
 description = "Turn a festival poster into a lineup list, then into a Spotify playlist."
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "pillow>=13.0.0",         # image loading (imported as PIL)

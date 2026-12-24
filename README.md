@@ -316,6 +316,10 @@ posters. Other models haven't been tested with lineup.
 - **A saved run can't be read:** the error names the file in `.runs/`; delete it and start
   again.
 
+## License
+
+MIT, see [LICENSE](LICENSE).
+
 ## References
 
 - Spotify Web API: https://developer.spotify.com/documentation/web-api
