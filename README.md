@@ -163,6 +163,7 @@ Options:
 Requests are paced (one every 30 seconds by default) to stay under Spotify's rate limit, so a
 full lineup can take hours. The run prints an estimate at the start, and the elapsed time as it
 goes.
+[docs/spotify-api.md](docs/spotify-api.md) explains why, and the rest of how lineup uses Spotify.
 
 - **Interruptions:** progress is saved to `.runs/` after every step. If a run stops (Ctrl-C, an
   error, a rate limit), run the same command again: it asks whether to resume (y/n) and picks up
@@ -223,6 +224,8 @@ Each poster is read twice, as it is and from its brightest colour channel (so re
 a dark background isn't lost), and the read with more confident words is kept;
 `--no-colour-pass` scores the first read alone.
 Scores move by a name or two from noise alone.
+[docs/ocr-tuning.md](docs/ocr-tuning.md) has the scores behind today's settings, what was
+tried and rejected, and what's left to try.
 
 ## Files
 
@@ -245,6 +248,8 @@ Scores move by a name or two from noise alone.
 | `modules/split_guess.py` | Guesses where names split on an OCR line, for the review step. |
 | `modules/errors.py` | The errors that stop a script, and its exit codes. |
 | `modules/enums.py` | Enums the modules share, like how each artist in a run ended up. |
+| `docs/spotify-api.md` | Why the Spotify side works as it does: sign-in, pacing, public playlists, how tracks are picked. |
+| `docs/ocr-tuning.md` | How the OCR settings were chosen, with the scores, what was rejected and what's deferred. |
 | `samples/` | The sample poster and its reviewed lineup (`fresh_start_2027`), a 3-artist lineup for quick real playlist runs (`small_lineup.txt`), three harder posters kept for OCR tuning, and each scored poster's known lineup (`<poster>.expected.txt`, for `make ocr-score`). |
 | `tests/` | The test suite (`make test`) and the recorded OCR output it uses (`tests/fixtures/`). |
 
