@@ -833,7 +833,7 @@ def test_a_new_playlist_is_created_public(harness):
             "name": "Test PL",
             "public": True,
             "collaborative": False,
-            "description": "Generated from lineup.txt",
+            "description": "playlist generated from github.com/santannajade/lineup",
         }
     ]
 

@@ -21,7 +21,7 @@ help:
 	@echo "    add MARKET=GB                         ...country whose catalog to search, instead of $(MARKET_NOW)"
 	@echo "    add SKIP_REMIXES=1                    ...leave out remixes (0 keeps them; now $(SKIP_REMIXES_NOW))"
 	@echo "    add PHOTO=poster.jpg                  ...cover image for a new playlist (default: none, Spotify makes one)"
-	@echo "    add DESCRIPTION=\"...\"                 ...description for a new playlist, up to 300 characters (default: \"Generated from <lineup file>\")"
+	@echo "    add DESCRIPTION=\"...\"                 ...description for a new playlist, up to 300 characters (default: \"playlist generated from github.com/santannajade/lineup\")"
 	@echo "    add RESUME=1 or DISCARD=1             ...answer the resume prompt for an interrupted run in advance"
 	@echo "make test                                 Run the test suite (no Spotify requests; ignores your .env and login)"
 	@echo "    add UPDATE_FIXTURES=1                 ...re-record the OCR fixture from real Tesseract first (review with git diff)"

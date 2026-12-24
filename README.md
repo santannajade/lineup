@@ -148,7 +148,7 @@ make playlist NAME="Festival 2027" LINEUP=lineup.txt
   private one. To make it private, open it in Spotify and choose ... > Make private. If you
   already have a playlist with that name, public or private, tracks are added to it. One you
   don't own is refused.
-- A new playlist gets the description "Generated from <lineup file>" unless you pass
+- A new playlist gets the description "playlist generated from github.com/santannajade/lineup" unless you pass
   `DESCRIPTION`, and a cover image if you pass `PHOTO` (e.g. the poster; it's shrunk to fit
   Spotify's 256 KB limit). Both apply only to a playlist the run creates: on an existing one
   they're skipped with a note, and you can change them in the Spotify app.
@@ -167,7 +167,7 @@ Options:
 | `SKIP_REMIXES=1` | (env var) | Leave out remixes for this run (`0` keeps them), overriding `SKIP_REMIXES` in `.env`. |
 | `MARKET=GB` | (env var) | Country whose catalog to search for this run, overriding `MARKET` in `.env`. |
 | `PHOTO=path` | `--photo PATH` | Cover image for a new playlist. Default: none (Spotify makes one). |
-| `DESCRIPTION="..."` | `--description TEXT` | Description for a new playlist: up to 300 characters of letters, digits, spaces and `.,-_'!?&():/+#`. Default: "Generated from <lineup file>". |
+| `DESCRIPTION="..."` | `--description TEXT` | Description for a new playlist: up to 300 characters of letters, digits, spaces and `.,-_'!?&():/+#`. Default: "playlist generated from github.com/santannajade/lineup". |
 | `RESUME=1` | `--resume` | Resume an interrupted run without asking. |
 | `DISCARD=1` | `--discard` | Discard an interrupted run without asking and start fresh. |
 

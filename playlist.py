@@ -54,6 +54,8 @@ from modules.spotify_client import ADD_BATCH_SIZE, PLAYLISTS_PAGE_SIZE
 # them on the way in.
 DESCRIPTION_MAX_LENGTH = 300
 DESCRIPTION_PUNCTUATION = ".,-_'!?&():/+#"
+# Points people who find the playlist at the tool that made it.
+DEFAULT_DESCRIPTION = "playlist generated from github.com/santannajade/lineup"
 
 
 def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
@@ -93,7 +95,7 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
         help=(
             "Description for a new playlist: up to 300 characters of letters, "
             "digits, spaces and .,-_'!?&():/+#. "
-            "Default: 'Generated from <lineup file name>'."
+            f"Default: '{DEFAULT_DESCRIPTION}'."
         ),
     )
 
@@ -285,7 +287,7 @@ def print_dry_run(
         f"  Remixes:                {'skipped' if config.skip_remixes else 'kept'} (SKIP_REMIXES)"
     )
     print(f"  Keep awake:             {'on' if config.keep_awake else 'off'} (KEEP_AWAKE)")
-    shown = description or default_description(lineup_file)
+    shown = description or DEFAULT_DESCRIPTION
     print(
         f'  Description:            "{shown}" '
         f"({'DESCRIPTION' if description else 'default'}; new playlist only)"
@@ -403,10 +405,6 @@ def check_description(text: str) -> None:
         )
 
 
-def default_description(lineup_file: Path) -> str:
-    return f"Generated from {lineup_file.name}"
-
-
 def load_saved_state(path: Path) -> RunState | None:
     if not path.exists():
         return None
@@ -426,7 +424,7 @@ def build_inputs(args: argparse.Namespace, config: Config, artists: list[str]) -
         lineup_file_resolved=str(args.lineup.resolve()),
         lineup=artists,
         playlist_name=args.playlist,
-        description=args.description or default_description(args.lineup),
+        description=args.description or DEFAULT_DESCRIPTION,
         custom_description=bool(args.description),
         photo=str(args.photo.resolve()) if args.photo else None,
         track_limit_per_artist=config.track_limit_per_artist,

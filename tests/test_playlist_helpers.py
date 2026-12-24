@@ -212,6 +212,7 @@ def test_resume_choice_from_the_flags(resume, discard, choice):
         "Fresh Start 2027",
         "Day 1 & 2: Beyoncé, Sigur Rós (live!) - fan's picks #1 / 2+3?",
         "a" * playlist.DESCRIPTION_MAX_LENGTH,
+        playlist.DEFAULT_DESCRIPTION,
     ],
 )
 def test_allowed_descriptions(text):
