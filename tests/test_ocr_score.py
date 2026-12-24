@@ -105,6 +105,28 @@ def test_the_script_rejects_a_psm_tesseract_doesnt_have(capsys):
     assert "--psm" in capsys.readouterr().err
 
 
+def settings_the_script_scores_with(monkeypatch, argv: list[str]) -> list[OcrSettings]:
+    used: list[OcrSettings] = []
+
+    def fake_score(image, expected, settings):
+        used.append(settings)
+        return PosterScore(poster="poster", found=(), missed=())
+
+    monkeypatch.setattr(score_ocr, "score_poster", fake_score)
+    score_ocr.main(argv)
+    return used
+
+
+def test_with_no_options_the_script_scores_the_default_settings(monkeypatch):
+    used = settings_the_script_scores_with(monkeypatch, [])
+    assert used and all(settings == OcrSettings() for settings in used)
+
+
+def test_a_c_option_replaces_the_default_options(monkeypatch):
+    used = settings_the_script_scores_with(monkeypatch, ["-c", "load_system_dawg=0"])
+    assert used and all(settings.options == ("load_system_dawg=0",) for settings in used)
+
+
 def test_a_folder_without_lists_is_an_error(tmp_path, capsys):
     with pytest.raises(SystemExit) as exit_info:
         score_ocr.main(["--folder", str(tmp_path)])

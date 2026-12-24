@@ -218,6 +218,7 @@ Runs real Tesseract on each poster in `samples/` that has a known lineup
 A name counts when its words come out in order; case, accents and punctuation are ignored.
 Use it to compare OCR settings by numbers: try Tesseract options with, for example,
 `uv run score_ocr.py --psm 6 -c load_system_dawg=0` (see `uv run score_ocr.py --help`).
+Any `-c` replaces the default Tesseract options, so repeat a default one to keep it.
 Each poster is read twice, as it is and from its brightest colour channel (so red text on
 a dark background isn't lost), and the read with more confident words is kept;
 `--no-colour-pass` scores the first read alone.

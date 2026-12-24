@@ -37,9 +37,11 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
         "-c",
         dest="options",
         action="append",
-        default=[],
         metavar="NAME=VALUE",
-        help="A Tesseract config variable; repeat for more (see tesseract --print-parameters).",
+        help=(
+            "A Tesseract config variable; repeat for more (see tesseract --print-parameters). "
+            f"Replaces the default ones: {' '.join(DEFAULTS.options) or 'none'}."
+        ),
     )
     parser.add_argument(
         "--no-colour-pass",
@@ -62,7 +64,8 @@ def main(argv: list[str] | None = None) -> None:
     settings = OcrSettings(
         lang=DEFAULTS.lang,
         psm=args.psm,
-        options=tuple(args.options),
+        # append starts from None, not the default list, so a -c replaces the defaults
+        options=DEFAULTS.options if args.options is None else tuple(args.options),
         colour_pass=args.colour_pass,
     )
 
