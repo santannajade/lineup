@@ -39,6 +39,7 @@ class OcrSettings:
     psm: int = 6
     options: tuple[str, ...] = ("textord_min_xheight=5",)
     colour_pass: bool = True
+    auto_crop: bool = False
 
     def config(self) -> str:
         """The settings as Tesseract command-line options."""
@@ -67,6 +68,7 @@ class PosterRead:
 
     data: dict[str, list[Any]]
     colour: bool
+    view: str = "full poster"
 
 
 def brightest_channel(image: Image.Image) -> Image.Image:
@@ -88,7 +90,7 @@ def confident_words(data: dict[str, list[Any]]) -> int:
     )
 
 
-def read_poster(image: Image.Image, settings: OcrSettings) -> PosterRead:
+def read_view(image: Image.Image, settings: OcrSettings) -> PosterRead:
     """
     Read the poster as it is and, with `colour_pass`, from its brightest
     channel too, keeping the read with more confident words. Neither read is
@@ -103,6 +105,107 @@ def read_poster(image: Image.Image, settings: OcrSettings) -> PosterRead:
     if confident_words(colour) > confident_words(original):
         return PosterRead(colour, colour=True)
     return PosterRead(original, colour=False)
+
+
+# A conservative rescue pass, not an artist detector: try a wide inset and a
+# side-only inset so tall lineups are not always cut off at the top or bottom.
+# Keep the unmodified read unless a crop improves the confidence proxy by 5%.
+CROP_VIEWS = (
+    ("border crop", (0.04, 0.10, 0.96, 0.90)),
+    ("side crop", (0.12, 0.00, 0.88, 1.00)),
+)
+MIN_CROP_SIZE = 64
+MIN_UPSCALE_WIDTH = 600
+TARGET_WIDTH = 1200
+MAX_UPSCALE_EDGE = 2400
+CROP_GAIN = 1.05
+
+
+def crop_score(data: dict[str, list[Any]]) -> float:
+    """Reward both confident text coverage and its share of recognized text.
+
+    Ignore punctuation-only noise. A tiny crop with one perfectly recognized
+    word should not win over a longer, mostly readable block. This is a proxy
+    for OCR quality, not artist-name accuracy; review is still necessary.
+    """
+    total = confident = 0
+    for word, confidence in zip(data["text"], data["conf"], strict=True):
+        count = sum(char.isalnum() for char in word)
+        total += count
+        if float(confidence) >= CONFIDENT_WORD:
+            confident += count
+    return confident * confident / total if total else 0.0
+
+
+def remap_positions(
+    data: dict[str, list[Any]], box: tuple[int, int, int, int], size: tuple[int, int]
+) -> dict[str, list[Any]]:
+    """Restore original-poster coordinates after cropping and resizing."""
+    left, top, right, bottom = box
+    sx, sy = (right - left) / size[0], (bottom - top) / size[1]
+    result = data.copy()
+    for key, scale, offset in (
+        ("left", sx, left),
+        ("top", sy, top),
+        ("width", sx, 0),
+        ("height", sy, 0),
+    ):
+        result[key] = [round(value * scale + offset) for value in data[key]]
+    return result
+
+
+def read_poster(image: Image.Image, settings: OcrSettings) -> PosterRead:
+    """Read the full poster; optionally try bounded, confidence-scored crops."""
+    original = read_view(image, settings)
+    if not settings.auto_crop:
+        return original
+
+    baseline = crop_score(original.data)
+    best = original
+    best_score = baseline
+    for name, (x1, y1, x2, y2) in CROP_VIEWS:
+        box = (
+            int(x1 * image.width),
+            int(y1 * image.height),
+            int(x2 * image.width),
+            int(y2 * image.height),
+        )
+        with image.crop(box) as crop:
+            if min(crop.size) < MIN_CROP_SIZE or crop.size == image.size:
+                continue
+            views = [(name, crop)]
+            # Moderate-resolution posters can benefit from larger small text.
+            # Do not oversample very tiny originals or allocate huge images.
+            factor = min(TARGET_WIDTH / crop.width, MAX_UPSCALE_EDGE / crop.height)
+            if name == "border crop" and crop.width >= MIN_UPSCALE_WIDTH and factor > 1.05:
+                views.append(
+                    (
+                        "enlarged border crop",
+                        crop.resize(
+                            (round(crop.width * factor), round(crop.height * factor)),
+                            Image.Resampling.LANCZOS,
+                        ),
+                    )
+                )
+            try:
+                for label, view in views:
+                    try:
+                        read = read_view(view, settings)
+                    except RuntimeError:
+                        # A rescue view can time out; the full read is still usable.
+                        continue
+                    score = crop_score(read.data)
+                    if score > best_score and score >= max(5, baseline * CROP_GAIN):
+                        best_score = score
+                        best = PosterRead(
+                            remap_positions(read.data, box, view.size),
+                            colour=read.colour,
+                            view=label,
+                        )
+            finally:
+                for _, view in views[1:]:
+                    view.close()
+    return best
 
 
 def group_lines(data: dict[str, list[Any]]) -> list[list[Word]]:

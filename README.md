@@ -88,12 +88,20 @@ make ocr IMAGE=poster.jpg [LINEUP=lineup.txt]
 Saves the lineup next to the image as `poster.txt` unless you pass `LINEUP`. The review step starts
 right after the OCR.
 
+For posters with busy borders or very small artist text, try `make ocr IMAGE=poster.jpg AUTO_CROP=1`.
+This opt-in local rescue pass compares the full poster, two inset views, and a
+bounded enlarged inset when useful. It selects a crop only when its confidence
+score improves meaningfully. It does not know which words are artist names or
+guarantee full coverage, so review the output against the poster. The original
+image is never changed. The extra OCR calls take longer.
+
 Run the script directly for more options (`uv run ocr.py --help`):
 
 | Argument | What it does |
 |---|---|
 | `image_path` | The poster image. |
 | `--output PATH` | Where to save the lineup (default: the image's name with `.txt`). |
+| `--auto-crop` | Try extra crop views to recover text from busy artwork. |
 | `--no-review` | Skip the review and save the raw OCR lines. |
 | `--lang LANG` | OCR language (default `eng`). |
 | `--confidence` | Show Tesseract's confidence score for each word. |
@@ -230,7 +238,7 @@ make ocr-score
 Runs real Tesseract on each poster in `samples/` that has a known lineup
 (`<poster>.expected.txt`), and prints how many of its names were read, and which were missed.
 A name counts when its words come out in order; case, accents and punctuation are ignored.
-Use it to compare OCR settings by numbers: try Tesseract options with, for example,
+Use it to compare OCR settings by numbers (or run `uv run score_ocr.py --auto-crop` for the optional crop pass): try Tesseract options with, for example,
 `uv run score_ocr.py --psm 6 -c load_system_dawg=0` (see `uv run score_ocr.py --help`).
 Any `-c` replaces the default Tesseract options, so repeat a default one to keep it.
 Each poster is read twice, as it is and from its brightest colour channel (so red text on

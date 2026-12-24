@@ -55,6 +55,9 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
         default=REPO_ROOT / "samples",
         help="Folder with the posters and their .expected.txt lists (default: samples/).",
     )
+    parser.add_argument(
+        "--auto-crop", action="store_true", help="Score the optional crop rescue pass."
+    )
     parser.add_argument("--missed", action="store_true", help="List the names each poster missed.")
     return parser.parse_args(argv)  # None reads sys.argv
 
@@ -67,6 +70,7 @@ def main(argv: list[str] | None = None) -> None:
         # append starts from None, not the default list, so a -c replaces the defaults
         options=DEFAULTS.options if args.options is None else tuple(args.options),
         colour_pass=args.colour_pass,
+        auto_crop=args.auto_crop,
     )
 
     try:

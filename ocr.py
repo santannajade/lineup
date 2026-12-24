@@ -48,6 +48,11 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
         help="Skip the interactive review and save the raw OCR lines.",
     )
 
+    parser.add_argument(
+        "--auto-crop",
+        action="store_true",
+        help="Try extra crops for busy artwork; keep the strongest OCR read, then review it.",
+    )
     parser.add_argument("--lang", type=str, default="eng", help="OCR language (default: eng).")
 
     parser.add_argument(
@@ -83,7 +88,7 @@ def main(argv: list[str] | None = None) -> None:
         with Image.open(args.image_path) as image:
             print(f"\nProcessing: {args.image_path}")
             print(f"Image dimensions: {image.size}")
-            settings = OcrSettings(lang=args.lang)
+            settings = OcrSettings(lang=args.lang, auto_crop=args.auto_crop)
             print(f"OCR language: {args.lang}")
             print(f"Tesseract options: {settings.config()}")
 
@@ -92,6 +97,7 @@ def main(argv: list[str] | None = None) -> None:
             print(
                 "Kept the read of: "
                 + ("its brightest colour channel" if poster.colour else "the image as it is")
+                + (f" ({poster.view})" if args.auto_crop else "")
             )
 
         line_words = group_lines(data)
