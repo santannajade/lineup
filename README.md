@@ -8,6 +8,19 @@ Turn a festival poster into a Spotify playlist of the lineup's newest singles.
 3. **Playlist:** look up each artist on Spotify and add tracks from their newest singles to a
    playlist.
 
+## Before you start
+
+- **A full lineup takes hours.** lineup sends one Spotify request every 30 seconds, so Spotify
+  doesn't lock it out (see [Long runs](#long-runs)). Try `samples/small_lineup.txt` first: three
+  artists, about 5 to 10 minutes.
+- **You need your own Spotify app.** It's free, takes a few minutes in Spotify's Developer
+  Dashboard (setup step 3), and needs no client secret.
+- **New playlists are public.** Spotify ignores an app's request for a private one; you can
+  make it private in the Spotify app afterwards.
+- **What stays on your machine:** `.env` (your settings and client ID), `.cache` (your Spotify
+  login; treat it like a password) and `.runs/` (the progress of interrupted runs). All three
+  are gitignored. `make clean` deletes the login and the saved runs.
+
 ## Prerequisites
 
 - macOS or Linux. On Windows, use [WSL](https://learn.microsoft.com/windows/wsl/install)
@@ -30,7 +43,7 @@ You don't need Python installed: uv downloads the version pinned in `.python-ver
 1. Clone the repo and go into it:
 
    ```bash
-   git clone <repo-url> lineup
+   git clone https://github.com/santannajade/lineup.git
    cd lineup
    ```
 
@@ -167,8 +180,8 @@ goes.
 
 - **Interruptions:** progress is saved to `.runs/` after every step. If a run stops (Ctrl-C, an
   error, a rate limit), run the same command again: it asks whether to resume (y/n) and picks up
-  where it left off without repeating requests. A resumed run keeps the lineup and track limit
-  it started with.
+  where it left off without repeating requests. A resumed run keeps the settings it started
+  with: the lineup, `TRACK_LIMIT`, `MARKET` and `SKIP_REMIXES`.
 - **Spotify errors:** if Spotify refuses the request for one artist, that artist is skipped
   and listed at the end. If Spotify itself fails (a server error) or refuses your login, the
   run stops with progress saved, and the next run retries that artist.
