@@ -37,6 +37,7 @@ class FakeSpotify:
         album_pages=None,
         uncredited=(),
         same_tracks_as=None,
+        same_songs_as=None,
     ):
         self.request_count = 0
         # Raise `fail_with` at request number `fail_at`, or at the first request named
@@ -56,6 +57,8 @@ class FakeSpotify:
         self.uncredited = set(uncredited)  # single IDs whose tracks credit another artist
         # Single ID -> the single whose tracks it repeats (the same track URIs).
         self.same_tracks_as = same_tracks_as or {}
+        # single ID -> single whose song titles it repeats, with its own track IDs (a reissue)
+        self.same_songs_as = same_songs_as or {}
         self.markets = []  # (request name, market) for each call that takes a market
 
     def _request(self, name):
@@ -128,7 +131,7 @@ class FakeSpotify:
             "items": [
                 {
                     "uri": f"spotify:track:{tracks_of}-{n}",
-                    "name": f"{tracks_of} {n}",
+                    "name": f"{self.same_songs_as.get(album_id, tracks_of)} {n}",
                     "artists": [{"id": artist_id}],
                 }
                 for n in range(2)

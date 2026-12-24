@@ -636,6 +636,29 @@ def test_a_track_on_two_of_an_artists_singles_is_added_once(harness):
     assert out.count("+ a1-new 0 (") == 1  # listed once, too
 
 
+def test_a_song_reissued_on_another_single_is_skipped(harness):
+    # Same titles and artists on a second single, with new track IDs: the repeats
+    # don't count toward the limit, so the run goes on to a third single.
+    pages = {
+        "a1": [
+            [
+                {"id": "a1-new", "name": "New", "release_date": "2026-02"},
+                {"id": "a1-pack", "name": "Pack", "release_date": "2026-01"},
+                {"id": "a1-old", "name": "Old", "release_date": "2020"},
+            ]
+        ]
+    }
+    fake = FakeSpotify(album_pages=pages, same_songs_as={"a1-pack": "a1-new"})
+    code, out = harness.run(fake, answers=["1"])  # TRACK_LIMIT is 3 in tests
+    assert code == 0, out
+    assert alpha_tracks(fake) == [
+        "spotify:track:a1-new-0",
+        "spotify:track:a1-new-1",
+        "spotify:track:a1-old-0",
+    ]
+    assert "= a1-new 0 (repeat, skipped)" in artist_section(out, 1)
+
+
 def test_a_track_found_for_two_artists_is_added_once(harness):
     fake = FakeSpotify(same_tracks_as={"b1-new": "a1-new"})
     code, out = harness.run(fake, answers=["1"])

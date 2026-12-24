@@ -227,3 +227,19 @@ def test_a_description_over_the_limit():
 def test_characters_that_arent_allowed(char):
     with pytest.raises(ValueError, match="aren't allowed"):
         playlist.check_description(f"Fresh {char} Start")
+
+
+def test_song_key_matches_title_and_artists():
+    song = {"uri": "spotify:track:1", "name": "Hold On", "artists": ["a1", "b1"]}
+    reissue = {"uri": "spotify:track:2", "name": " hold on ", "artists": ["b1", "a1"]}
+    other_artists = {"uri": "spotify:track:3", "name": "Hold On", "artists": ["a1"]}
+    assert playlist_run.song_key(song) == playlist_run.song_key(reissue)
+    assert playlist_run.song_key(song) != playlist_run.song_key(other_artists)
+
+
+def test_song_key_for_a_track_saved_without_artists_uses_the_title():
+    # Runs saved before tracks recorded their artists.
+    saved = {"uri": "spotify:track:1", "name": "Hold On"}
+    assert playlist_run.song_key(saved) == playlist_run.song_key(
+        {**saved, "uri": "spotify:track:2"}
+    )

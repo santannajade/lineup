@@ -141,8 +141,9 @@ make playlist NAME="Festival 2027" LINEUP=lineup.txt
   they're skipped with a note, and you can change them in the Spotify app.
 - Each artist is searched on Spotify. An exact name match is used automatically; otherwise you
   pick from the top 5 results or skip the artist.
-- Up to `TRACK_LIMIT` tracks are collected per artist from their newest singles.
-  Nothing is added to the playlist until every artist is done.
+- Up to `TRACK_LIMIT` tracks are collected per artist from their newest singles. A song the
+  artist put out again on another single (same title and artists) is skipped, and doesn't count
+  toward the limit. Nothing is added to the playlist until every artist is done.
 
 Options:
 

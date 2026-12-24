@@ -209,6 +209,17 @@ class RunOutcome:
     track_uris: list[str]
 
 
+def song_key(track: dict[str, Any]) -> tuple[str, frozenset[str]]:
+    """
+    What makes two tracks the same song: the title, ignoring case and surrounding
+    spaces, and the same artists. Artists reissue a song on several singles (a
+    remix alone and in a remix pack), each copy with its own track ID. Tracks
+    saved by older runs have no artist IDs, so those match on the title alone.
+    """
+
+    return track["name"].strip().casefold(), frozenset(track.get("artists", ()))
+
+
 class PlaylistRun:
     """
     One real run: everything that sends requests or changes the state file.
@@ -331,6 +342,7 @@ class PlaylistRun:
 
         artist_id = artist["id"]
         track_uris: dict[str, None] = {}  # used as an ordered set: each track once
+        songs: set[tuple[str, frozenset[str]]] = set()  # song_key of each track taken
         page_number = 0
         next_url = None
 
@@ -373,7 +385,11 @@ class PlaylistRun:
                         single["id"], limit=50, market=self.state.inputs.market
                     )
                     credited = [
-                        {"uri": t["uri"], "name": t["name"]}
+                        {
+                            "uri": t["uri"],
+                            "name": t["name"],
+                            "artists": [a["id"] for a in t["artists"]],
+                        }
                         for t in result["items"]
                         if artist_id in {a["id"] for a in t["artists"]}
                     ]
@@ -390,7 +406,11 @@ class PlaylistRun:
                 for track in tracks["tracks"]:
                     if track["uri"] in track_uris:
                         continue
+                    if song_key(track) in songs:
+                        print(f"    = {track['name']} (repeat, skipped)")
+                        continue
                     track_uris[track["uri"]] = None
+                    songs.add(song_key(track))
                     print(f"    + {track['name']} ({single['release_date']})")
                     if len(track_uris) >= track_limit:
                         break

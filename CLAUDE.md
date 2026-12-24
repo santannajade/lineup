@@ -138,6 +138,11 @@ Spotify call, and update it when you change one.
   festival playlist is for hearing what an artist is putting out now. Only tracks that credit
   the artist count, since singles can belong to remixers and collaborators. A single's tracks
   come in one request of up to 50, far more than a single has.
+- Artists reissue a song on several singles (a remix alone and again in a remix pack), each
+  copy with its own track ID. Within an artist, a track whose title (ignoring case and spaces)
+  and set of artist IDs match one already taken is skipped and doesn't count toward
+  `TRACK_LIMIT` (`song_key` in `modules/playlist_run.py`). Across artists, only track IDs are
+  compared: each artist's saved result holds only URIs.
 - Singles are listed 10 per page, because only a few tracks are needed per artist, and every
   request costs a paced wait. The API doesn't promise an order, but in practice it returns
   newest first, and we trust that: singles are sorted newest first within each page, and pages
