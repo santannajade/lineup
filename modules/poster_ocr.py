@@ -19,6 +19,19 @@ TIMEOUT_SECONDS = 60
 # artwork rarely gets this high, so the count compares two reads of a poster.
 CONFIDENT_WORD = 80
 
+# A conservative rescue pass, not an artist detector: try a wide inset and a
+# side-only inset so tall lineups are not always cut off at the top or bottom.
+# Keep the unmodified read unless a crop improves the confidence proxy by 5%.
+CROP_VIEWS = (
+    ("border crop", (0.04, 0.10, 0.96, 0.90)),
+    ("side crop", (0.12, 0.00, 0.88, 1.00)),
+)
+MIN_CROP_SIZE = 64
+MIN_UPSCALE_WIDTH = 600
+TARGET_WIDTH = 1200
+MAX_UPSCALE_EDGE = 2400
+CROP_GAIN = 1.05
+
 
 @dataclass(frozen=True)
 class OcrSettings:
@@ -105,20 +118,6 @@ def read_view(image: Image.Image, settings: OcrSettings) -> PosterRead:
     if confident_words(colour) > confident_words(original):
         return PosterRead(colour, colour=True)
     return PosterRead(original, colour=False)
-
-
-# A conservative rescue pass, not an artist detector: try a wide inset and a
-# side-only inset so tall lineups are not always cut off at the top or bottom.
-# Keep the unmodified read unless a crop improves the confidence proxy by 5%.
-CROP_VIEWS = (
-    ("border crop", (0.04, 0.10, 0.96, 0.90)),
-    ("side crop", (0.12, 0.00, 0.88, 1.00)),
-)
-MIN_CROP_SIZE = 64
-MIN_UPSCALE_WIDTH = 600
-TARGET_WIDTH = 1200
-MAX_UPSCALE_EDGE = 2400
-CROP_GAIN = 1.05
 
 
 def crop_score(data: dict[str, list[Any]]) -> float:

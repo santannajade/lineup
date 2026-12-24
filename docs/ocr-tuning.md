@@ -23,7 +23,7 @@ Settings are compared by numbers, not by eye.
 - **Noise.** Scores move by about 2 names between similar settings, so compare totals.
 - **Trying a setting.** `uv run score_ocr.py --psm N -c name=value --missed`. Any `-c` replaces
   the default options, so repeat `-c textord_min_xheight=5` to keep it. `--no-colour-pass`
-  scores the first read alone.
+  scores the first read alone, and `--auto-crop` scores the opt-in crop fallback.
 - **Regression floors.** `tests/test_ocr_score.py` (`MINIMUM_SCORES`) checks each poster with
   the default settings, at its score less 2. A change that makes OCR worse fails `make test`;
   one that makes it better can raise the floors.
@@ -75,6 +75,29 @@ All four are small images, about 400 to 740 pixels on a side.
   pass takes about 0.1 s. The colour read alone scores 115; picking per poster scores 116 and
   loses nothing.
 
+## Opt-in: the crop fallback
+
+`make ocr IMAGE=poster.jpg AUTO_CROP=1` (or `--auto-crop`) also reads a few crops of the poster
+and keeps the best read. It's off by default. Measured in December 2026:
+
+| Setting | Capitol Hill | Fresh Start | HARD | Parameter | Total |
+|---|---|---|---|---|---|
+| Default | 19 | 25 | 42 | 30 | 116 |
+| `--auto-crop` | 22 | 25 | 42 | 30 | 119 |
+
+- **The views** (`CROP_VIEWS` in `modules/poster_ocr.py`): a border crop (4% off each side, 10%
+  off the top and bottom), a side crop (12% off each side, full height, so a tall lineup isn't
+  cut off), and, for a border crop at least 600px wide, the same crop enlarged towards 1200px
+  wide (at most 2400px tall). Each view goes through the same two reads as the full poster (as
+  it is, and the brightest channel).
+- **The pick** (`crop_score`): confident characters squared over all characters, so a long,
+  mostly readable read beats a tiny perfect one, and punctuation-only noise doesn't count. A
+  crop replaces the full read only if it scores at least 5% higher. Word positions are mapped
+  back to the full poster, so the review's split guess still works.
+- **Why it's opt-in:** it gains 3 names, on one poster, for up to six more OCR passes (three
+  views, each read twice). That's the adoption rule's minimum, and a gain this small and this
+  narrow could be noise. A crop can also cut off names at the poster's edges.
+
 ## What was tried and rejected
 
 | Option | Result | Why it's not used |
@@ -113,7 +136,8 @@ These could help but are out of scope for now.
   filter on low average confidence, or on lines with no letters, could remove them, but only if
   it loses no expected name. Until then, the review's `d` removes them.
 - **Trying several settings and keeping the best read.** The colour pass does this for two
-  images; more settings (another `--psm`, a threshold) could be added to the same pick.
+  images, and the opt-in crop fallback for a few crops; more settings (another `--psm`, a
+  threshold) could be added to the same pick.
 - **More posters.** `samples/` has four scored posters. A poster that fails in a new way, with a
   checked expected list, is the most useful next addition.
 
