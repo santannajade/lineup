@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from modules.poster_ocr import OcrSettings, read_words
+from modules.poster_ocr import OcrSettings, read_poster
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SAMPLE_IMAGE = REPO_ROOT / "samples" / "fresh_start_2027.jpg"
@@ -26,7 +26,7 @@ def tesseract_installed():
 def record_sample_ocr():
     """Run Tesseract on the sample poster with ocr.py's defaults, and save the result."""
     with Image.open(SAMPLE_IMAGE) as image:
-        data = read_words(image, OcrSettings())
+        data = read_poster(image, OcrSettings()).data
     SAMPLE_OCR.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
 
 

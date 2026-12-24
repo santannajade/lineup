@@ -42,6 +42,12 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
         help="A Tesseract config variable; repeat for more (see tesseract --print-parameters).",
     )
     parser.add_argument(
+        "--no-colour-pass",
+        dest="colour_pass",
+        action="store_false",
+        help="Read each poster as it is only, without also reading its brightest colour channel.",
+    )
+    parser.add_argument(
         "--folder",
         type=Path,
         default=REPO_ROOT / "samples",
@@ -53,13 +59,19 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> None:
     args = parse_arguments(argv)
-    settings = OcrSettings(lang=DEFAULTS.lang, psm=args.psm, options=tuple(args.options))
+    settings = OcrSettings(
+        lang=DEFAULTS.lang,
+        psm=args.psm,
+        options=tuple(args.options),
+        colour_pass=args.colour_pass,
+    )
 
     try:
         posters = find_posters(args.folder)
         if not posters:
             raise LineupError(f"No *.expected.txt lists in {args.folder}")
-        print(f"Tesseract options: {settings.config()}\n")
+        print(f"Tesseract options: {settings.config()}")
+        print(f"Colour pass: {'on' if settings.colour_pass else 'off'}\n")
         scores = [score_poster(image, expected, settings) for image, expected in posters]
     except LineupError as error:
         print(f"Error: {error.message}")

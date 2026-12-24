@@ -16,7 +16,7 @@ from PIL import Image, UnidentifiedImageError
 
 from modules.errors import EXIT_ERROR, EXIT_OK
 from modules.lineup_file import print_saved, save_lineup
-from modules.poster_ocr import OcrSettings, group_lines, read_words
+from modules.poster_ocr import OcrSettings, group_lines, read_poster
 from modules.review_flow import run_review
 from modules.terminal import confirm_overwrite, is_interactive
 
@@ -87,7 +87,12 @@ def main(argv: list[str] | None = None) -> None:
             print(f"OCR language: {args.lang}")
             print(f"Tesseract options: {settings.config()}")
 
-            data = read_words(image, settings)
+            poster = read_poster(image, settings)
+            data = poster.data
+            print(
+                "Kept the read of: "
+                + ("its brightest colour channel" if poster.colour else "the image as it is")
+            )
 
         line_words = group_lines(data)
         lines = [" ".join(word.text for word in words) for words in line_words]

@@ -13,9 +13,9 @@ from ocr_fixture import tesseract_installed
 # less 2 for noise between Tesseract versions. A drop below this means a change
 # made OCR worse; a rise means these can go up.
 MINIMUM_SCORES = {
-    "chbp_2026": 16,
-    "fresh_start_2027": 19,
-    "hardla_2026": 29,
+    "chbp_2026": 17,
+    "fresh_start_2027": 23,
+    "hardla_2026": 40,
     "parameter_2026": 28,
 }
 
@@ -80,6 +80,22 @@ def test_the_script_passes_its_options_and_prints_the_total(tmp_path, monkeypatc
     out = capsys.readouterr().out
     assert "--psm 6 -c load_freq_dawg=0" in out
     assert "Total" in out and "1 / 2" in out
+
+
+def test_the_script_can_turn_the_colour_pass_off(tmp_path, monkeypatch, capsys):
+    (tmp_path / "a.expected.txt").write_text("X\n")
+    (tmp_path / "a.png").write_bytes(b"")
+    seen = []
+
+    def fake_score(image, expected, settings):
+        seen.append(settings)
+        return PosterScore("a", found=("X",), missed=())
+
+    monkeypatch.setattr(score_ocr, "score_poster", fake_score)
+    score_ocr.main(["--folder", str(tmp_path), "--no-colour-pass"])
+
+    assert [settings.colour_pass for settings in seen] == [False]
+    assert "Colour pass: off" in capsys.readouterr().out
 
 
 def test_the_script_rejects_a_psm_tesseract_doesnt_have(capsys):

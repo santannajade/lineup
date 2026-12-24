@@ -211,6 +211,9 @@ Runs real Tesseract on each poster in `samples/` that has a known lineup
 A name counts when its words come out in order; case, accents and punctuation are ignored.
 Use it to compare OCR settings by numbers: try Tesseract options with, for example,
 `uv run score_ocr.py --psm 6 -c load_system_dawg=0` (see `uv run score_ocr.py --help`).
+Each poster is read twice, as it is and from its brightest colour channel (so red text on
+a dark background isn't lost), and the read with more confident words is kept;
+`--no-colour-pass` scores the first read alone.
 Scores move by a name or two from noise alone.
 
 ## Files
@@ -229,7 +232,7 @@ Scores move by a name or two from noise alone.
 | `modules/review_flow.py` | The interactive review steps, used by `make ocr` and `make review`. |
 | `modules/lineup_file.py` | Reads and saves lineup files (one artist per line). |
 | `modules/terminal.py` | Asks before overwriting a file, when there's a terminal to ask in. |
-| `modules/poster_ocr.py` | Reads a poster with Tesseract, and the settings it uses. |
+| `modules/poster_ocr.py` | Reads a poster with Tesseract (twice: as it is and from its brightest colour channel), and the settings it uses. |
 | `modules/ocr_score.py` | Scores OCR text against a poster's known lineup. |
 | `modules/split_guess.py` | Guesses where names split on an OCR line, for the review step. |
 | `modules/errors.py` | The errors that stop a script, and its exit codes. |

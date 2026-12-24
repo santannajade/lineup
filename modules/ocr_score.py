@@ -17,7 +17,7 @@ from PIL import Image
 
 from modules.errors import LineupError
 from modules.lineup_file import read_lineup
-from modules.poster_ocr import OcrSettings, group_lines, read_words
+from modules.poster_ocr import OcrSettings, group_lines, read_poster
 
 EXPECTED_SUFFIX = ".expected.txt"
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png")
@@ -66,6 +66,6 @@ def find_posters(folder: Path) -> list[tuple[Path, Path]]:
 
 def score_poster(image_path: Path, expected_path: Path, settings: OcrSettings) -> PosterScore:
     with Image.open(image_path) as image:
-        data = read_words(image, settings)
+        data = read_poster(image, settings).data
     lines = [" ".join(word.text for word in words) for words in group_lines(data)]
     return score_text(image_path.stem, "\n".join(lines), read_lineup(expected_path))
