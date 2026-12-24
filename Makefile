@@ -14,6 +14,7 @@ SKIP_REMIXES_NOW = $(if $(filter 1,$(SKIP_REMIXES)),skipped in .env,kept by defa
 help:
 	@echo "make install                              Install Python deps and create .env (on macOS, also tesseract and uv)"
 	@echo "make ocr IMAGE=poster.jpg [LINEUP=x.txt]  Extract text from a poster, then review it"
+	@echo "    add AUTO_CROP=1                       ...try extra views for posters with busy artwork"
 	@echo "make review LINEUP=x.txt                  Review and correct an existing lineup file"
 	@echo "make playlist NAME=\"...\" LINEUP=x.txt     Create or update a Spotify playlist from a lineup file"
 	@echo "    add DRY_RUN=1                         ...or only list what it would do, with no Spotify requests"
@@ -51,7 +52,7 @@ install:
 
 ocr:
 	@test -n "$(IMAGE)" || { echo "Usage: make ocr IMAGE=path/to/poster.jpg [LINEUP=path/to/lineup.txt]"; exit 1; }
-	uv run ocr.py "$(IMAGE)" $(if $(LINEUP),--output "$(LINEUP)")
+	uv run ocr.py "$(IMAGE)" $(if $(LINEUP),--output "$(LINEUP)") $(if $(filter 1,$(AUTO_CROP)),--auto-crop)
 
 review:
 	@test -n "$(LINEUP)" || { echo "Usage: make review LINEUP=path/to/lineup.txt"; exit 1; }

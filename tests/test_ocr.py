@@ -207,3 +207,11 @@ def test_split_guess_on_recorded_lines(line, names):
         " ".join(w.text for w in words): words for words in ocr.group_lines(load_sample_ocr())
     }
     assert guess_names(by_text[line]) == names
+
+
+def test_auto_crop_is_opt_in_and_prints_selected_view(fake_tesseract, run_ocr, output):
+    code, out = run_ocr(SAMPLE_IMAGE, "--auto-crop", "--no-review", "--output", output)
+    assert code == 0, out
+    assert "(full poster)" in out
+    assert len(fake_tesseract) > 2
+    assert len(output.read_text().splitlines()) == SAMPLE_LINE_COUNT
