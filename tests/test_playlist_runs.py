@@ -659,6 +659,39 @@ def test_a_song_reissued_on_another_single_is_skipped(harness):
     assert "= a1-new 0 (repeat, skipped)" in artist_section(out, 1)
 
 
+def test_skip_remixes_leaves_out_remixes(harness, monkeypatch):
+    # The newest single is all remixes; they don't count toward the limit.
+    monkeypatch.setenv("SKIP_REMIXES", "1")
+    fake = FakeSpotify(same_songs_as={"a1-new": "Song - Koven Remix"})
+    code, out = harness.run(fake, answers=["1"])
+    assert code == 0, out
+    assert alpha_tracks(fake) == ["spotify:track:a1-old-0", "spotify:track:a1-old-1"]
+    assert "= Song - Koven Remix 0 (remix, skipped)" in artist_section(out, 1)
+    assert "Remixes: skipped (SKIP_REMIXES=1)" in out
+
+
+def test_remixes_are_kept_by_default(harness):
+    fake = FakeSpotify(same_songs_as={"a1-new": "Song - Koven Remix"})
+    code, out = harness.run(fake, answers=["1"])
+    assert code == 0, out
+    assert "spotify:track:a1-new-0" in alpha_tracks(fake)
+    assert "remix, skipped" not in out
+
+
+def test_a_resumed_run_keeps_its_skip_remixes_and_says_so(harness, monkeypatch):
+    monkeypatch.setenv("SKIP_REMIXES", "1")
+    harness.interrupt_on("albums:a1")
+
+    monkeypatch.setenv("SKIP_REMIXES", "0")
+    resumed = FakeSpotify(same_songs_as={"a1-new": "Song - Koven Remix"})
+    code, out = harness.run(resumed, answers=["y", "1"])
+    assert code == 0, out
+    assert (
+        "(SKIP_REMIXES is now 0, but resuming keeps the saved run's setting, remixes skipped" in out
+    )
+    assert "spotify:track:a1-new-0" not in alpha_tracks(resumed)
+
+
 def test_a_track_found_for_two_artists_is_added_once(harness):
     fake = FakeSpotify(same_tracks_as={"b1-new": "a1-new"})
     code, out = harness.run(fake, answers=["1"])

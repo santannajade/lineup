@@ -243,3 +243,33 @@ def test_song_key_for_a_track_saved_without_artists_uses_the_title():
     assert playlist_run.song_key(saved) == playlist_run.song_key(
         {**saved, "uri": "spotify:track:2"}
     )
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "When The Light Breaks - Koven Remix",
+        "Feels Like You (Viperactive Remix)",
+        "Song [ILLENIUM Remix]",
+        "Close My Eyes (feat. SACHA) - Remix",
+        "Song - Remixed",
+        "song - koven REMIX",
+    ],
+)
+def test_a_remix_is_spotted_in_the_version_part(title):
+    assert playlist_run.is_remix(title)
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "When The Light Breaks",
+        "When The Light Breaks - Lost Version",
+        "Close My Eyes (feat. SACHA)",
+        "Remix Me",
+        "Song - Remastered 2026",
+        "Song - Radio Edit",
+    ],
+)
+def test_a_title_without_remix_in_its_version_part_is_kept(title):
+    assert not playlist_run.is_remix(title)

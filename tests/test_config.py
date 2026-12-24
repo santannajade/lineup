@@ -11,6 +11,7 @@ def test_settings_are_read_from_the_environment(monkeypatch):
     monkeypatch.setenv("SPOTIFY_REQUEST_INTERVAL_SECONDS", "2.5")
     monkeypatch.setenv("KEEP_AWAKE", "1")
     monkeypatch.setenv("MARKET", " gb ")
+    monkeypatch.setenv("SKIP_REMIXES", "1")
 
     config = load_config()
 
@@ -18,6 +19,7 @@ def test_settings_are_read_from_the_environment(monkeypatch):
     assert config.request_interval_seconds == 2.5
     assert config.keep_awake is True
     assert config.market == "GB"
+    assert config.skip_remixes is True
 
 
 def test_defaults_when_settings_are_unset(monkeypatch):
@@ -28,6 +30,7 @@ def test_defaults_when_settings_are_unset(monkeypatch):
         "SPOTIFY_REQUEST_INTERVAL_SECONDS",
         "KEEP_AWAKE",
         "MARKET",
+        "SKIP_REMIXES",
     ):
         monkeypatch.delenv(key)
 
@@ -39,6 +42,7 @@ def test_defaults_when_settings_are_unset(monkeypatch):
     assert config.request_interval_seconds == 30
     assert config.keep_awake is True
     assert config.market == "US"
+    assert config.skip_remixes is False
 
 
 def test_the_tests_never_read_your_env_or_login(tmp_path):
@@ -82,6 +86,12 @@ def test_request_interval_must_be_zero_or_more_seconds(monkeypatch, value):
 def test_keep_awake_must_be_0_or_1(monkeypatch, value):
     monkeypatch.setenv("KEEP_AWAKE", value)
     assert "KEEP_AWAKE must be 1 (on) or 0 (off)" in config_error()
+
+
+@pytest.mark.parametrize("value", ["2", "yes", "true"])
+def test_skip_remixes_must_be_0_or_1(monkeypatch, value):
+    monkeypatch.setenv("SKIP_REMIXES", value)
+    assert "SKIP_REMIXES must be 1 (skip remixes) or 0 (keep them)" in config_error()
 
 
 @pytest.mark.parametrize("value", ["USA", "U", "1", "U$", "", " ", "ÜS"])

@@ -22,6 +22,7 @@ TEST_ENV = {
     "MARKET": "US",
     "SPOTIFY_REQUEST_INTERVAL_SECONDS": "0",  # no pacing: tests run instantly
     "KEEP_AWAKE": "0",  # never start caffeinate
+    "SKIP_REMIXES": "0",
 }
 
 

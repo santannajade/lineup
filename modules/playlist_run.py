@@ -1,6 +1,7 @@
 """A real playlist run (PlaylistRun), and the helpers it shares with playlist.py."""
 
 import os
+import re
 import shutil
 import subprocess
 from collections.abc import Iterator
@@ -209,6 +210,16 @@ class RunOutcome:
     track_uris: list[str]
 
 
+# Spotify titles put a version after " - " or in brackets ("Song - Koven Remix",
+# "Song (Koven Remix)"). Only that part is checked, so a song called "Remix Me"
+# isn't a remix.
+REMIX_VERSION = re.compile(r"(?: - |[(\[])[^)\]]*\bremix(?:es|ed)?\b", re.IGNORECASE)
+
+
+def is_remix(title: str) -> bool:
+    return REMIX_VERSION.search(title) is not None
+
+
 def song_key(track: dict[str, Any]) -> tuple[str, frozenset[str]]:
     """
     What makes two tracks the same song: the title, ignoring case and surrounding
@@ -405,6 +416,9 @@ class PlaylistRun:
 
                 for track in tracks["tracks"]:
                     if track["uri"] in track_uris:
+                        continue
+                    if self.state.inputs.skip_remixes and is_remix(track["name"]):
+                        print(f"    = {track['name']} (remix, skipped)")
                         continue
                     if song_key(track) in songs:
                         print(f"    = {track['name']} (repeat, skipped)")

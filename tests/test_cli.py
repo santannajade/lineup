@@ -93,6 +93,7 @@ def test_make_playlist_passes_every_option_through():
         "LINEUP=x.txt",
         "TRACK_LIMIT=7",
         "MARKET=GB",
+        "SKIP_REMIXES=1",
         "PHOTO=poster.jpg",
         "DESCRIPTION=Fresh Start 2027",
         "DRY_RUN=1",
@@ -102,7 +103,7 @@ def test_make_playlist_passes_every_option_through():
     assert result.returncode == 0, result.stderr
     # The description goes through the environment, so the shell never re-reads it.
     assert (
-        'TRACK_LIMIT="7" MARKET="GB" uv run playlist.py --playlist "Test" --lineup "x.txt" '
+        'TRACK_LIMIT="7" MARKET="GB" SKIP_REMIXES="1" uv run playlist.py --playlist "Test" --lineup "x.txt" '
         '--photo "poster.jpg" --description "$DESCRIPTION" --dry-run --resume --discard'
         in squeeze(result.stdout)
     )

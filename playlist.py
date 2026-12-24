@@ -163,11 +163,12 @@ def ask_resume(
     lineup_file: Path,
     playlist_name: str,
     market: str,
+    skip_remixes: bool,
     interval: float,
 ) -> bool:
     """
     Ask whether to resume an interrupted run, unless `choice` already says.
-    `lineup_file`, `playlist_name` and `market` are what this run was given. Returns
+    `lineup_file`, `playlist_name`, `market` and `skip_remixes` are what this run was given. Returns
     True to resume, False to discard it and start fresh. Only y or n is
     accepted (no default).
     """
@@ -188,6 +189,12 @@ def ask_resume(
         print(
             f"(MARKET is now {market}, but resuming keeps the saved run's market, "
             f"{state.inputs.market}: answer n to start fresh with {market}.)"
+        )
+    if skip_remixes != state.inputs.skip_remixes:
+        saved = "skipped" if state.inputs.skip_remixes else "kept"
+        print(
+            f"(SKIP_REMIXES is now {int(skip_remixes)}, but resuming keeps the saved run's "
+            f"setting, remixes {saved}: answer n to start fresh with the new one.)"
         )
 
     if choice == ResumeChoice.RESUME:
@@ -274,6 +281,9 @@ def print_dry_run(
         )
     print(f"  Track limit per artist: {limit} (TRACK_LIMIT)")
     print(f"  Market:                 {config.market} (MARKET)")
+    print(
+        f"  Remixes:                {'skipped' if config.skip_remixes else 'kept'} (SKIP_REMIXES)"
+    )
     print(f"  Keep awake:             {'on' if config.keep_awake else 'off'} (KEEP_AWAKE)")
     shown = description or default_description(lineup_file)
     print(
@@ -421,6 +431,7 @@ def build_inputs(args: argparse.Namespace, config: Config, artists: list[str]) -
         photo=str(args.photo.resolve()) if args.photo else None,
         track_limit_per_artist=config.track_limit_per_artist,
         market=config.market,
+        skip_remixes=config.skip_remixes,
     )
 
 
@@ -452,6 +463,8 @@ def run_command(args: argparse.Namespace) -> None:
 
     print(f"\nLoaded {len(artists)} artists from {args.lineup}")
     print(f"Tracks per artist: up to {config.track_limit_per_artist}")
+    if config.skip_remixes:
+        print("Remixes: skipped (SKIP_REMIXES=1)")
 
     # Before anything else: a rate-limit wait applies to every run.
     rate_limit_until = check_rate_limit_wait(args.dry_run)
@@ -480,6 +493,7 @@ def run_command(args: argparse.Namespace) -> None:
             args.lineup,
             args.playlist,
             config.market,
+            config.skip_remixes,
             config.request_interval_seconds,
         ):
             state = saved

@@ -143,6 +143,10 @@ Spotify call, and update it when you change one.
   and set of artist IDs match one already taken is skipped and doesn't count toward
   `TRACK_LIMIT` (`song_key` in `modules/playlist_run.py`). Across artists, only track IDs are
   compared: each artist's saved result holds only URIs.
+- `SKIP_REMIXES=1` (default 0) leaves out remixes, for artists whose newest singles are mostly
+  remix packs. Spotify has no remix field, so `is_remix` (`modules/playlist_run.py`) reads the
+  title: "remix" in the version part, after " - " or in brackets, never the song name itself.
+  Skipped remixes don't count toward `TRACK_LIMIT`. Saved with the run, like `MARKET`.
 - Singles are listed 10 per page, because only a few tracks are needed per artist, and every
   request costs a paced wait. The API doesn't promise an order, but in practice it returns
   newest first, and we trust that: singles are sorted newest first within each page, and pages

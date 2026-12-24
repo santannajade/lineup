@@ -6,6 +6,7 @@ SPOTIFY_CACHE_PATH ?= .cache
 # For make help: the track limit from .env, or the script's default.
 TRACK_LIMIT_NOW = $(if $(TRACK_LIMIT),the $(TRACK_LIMIT) set in .env,the default 3)
 MARKET_NOW = $(if $(MARKET),the $(MARKET) set in .env,the default US)
+SKIP_REMIXES_NOW = $(if $(filter 1,$(SKIP_REMIXES)),skipped in .env,kept by default)
 
 .DEFAULT_GOAL := help
 .PHONY: help install ocr review playlist test lint ocr-score clean
@@ -18,6 +19,7 @@ help:
 	@echo "    add DRY_RUN=1                         ...or only list what it would do, with no Spotify requests"
 	@echo "    add TRACK_LIMIT=N                     ...tracks per artist, instead of $(TRACK_LIMIT_NOW)"
 	@echo "    add MARKET=GB                         ...country whose catalog to search, instead of $(MARKET_NOW)"
+	@echo "    add SKIP_REMIXES=1                    ...leave out remixes (0 keeps them; now $(SKIP_REMIXES_NOW))"
 	@echo "    add PHOTO=poster.jpg                  ...cover image for a new playlist (default: none, Spotify makes one)"
 	@echo "    add DESCRIPTION=\"...\"                 ...description for a new playlist, up to 300 characters (default: \"Generated from <lineup file>\")"
 	@echo "    add RESUME=1 or DISCARD=1             ...answer the resume prompt for an interrupted run in advance"
@@ -57,7 +59,7 @@ review:
 
 playlist:
 	@test -n "$(NAME)" && test -n "$(LINEUP)" || { echo "Usage: make playlist NAME=\"Playlist name\" LINEUP=path/to/lineup.txt"; exit 1; }
-	$(if $(TRACK_LIMIT),TRACK_LIMIT="$(TRACK_LIMIT)") $(if $(MARKET),MARKET="$(MARKET)") uv run playlist.py --playlist "$(NAME)" --lineup "$(LINEUP)" $(if $(PHOTO),--photo "$(PHOTO)") $(if $(DESCRIPTION),--description "$$DESCRIPTION") $(if $(DRY_RUN),--dry-run) $(if $(RESUME),--resume) $(if $(DISCARD),--discard)
+	$(if $(TRACK_LIMIT),TRACK_LIMIT="$(TRACK_LIMIT)") $(if $(MARKET),MARKET="$(MARKET)") $(if $(SKIP_REMIXES),SKIP_REMIXES="$(SKIP_REMIXES)") uv run playlist.py --playlist "$(NAME)" --lineup "$(LINEUP)" $(if $(PHOTO),--photo "$(PHOTO)") $(if $(DESCRIPTION),--description "$$DESCRIPTION") $(if $(DRY_RUN),--dry-run) $(if $(RESUME),--resume) $(if $(DISCARD),--discard)
 
 test:
 	$(if $(UPDATE_FIXTURES),UPDATE_FIXTURES=1) uv run pytest

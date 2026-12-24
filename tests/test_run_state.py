@@ -125,7 +125,11 @@ def test_a_file_saved_before_run_inputs_loads_and_saves_the_same_inputs(
     assert loaded.get(done_key(0))["result"] == "exact"
 
     loaded.save()
-    assert json.loads(state_path.read_text())["inputs"] == saved["inputs"]
+    # The same inputs, plus the default for a setting added since (SKIP_REMIXES).
+    assert json.loads(state_path.read_text())["inputs"] == {
+        **saved["inputs"],
+        "skip_remixes": False,
+    }
 
 
 def test_inputs_from_before_photo_and_description_get_defaults(run_inputs):
@@ -134,6 +138,12 @@ def test_inputs_from_before_photo_and_description_get_defaults(run_inputs):
     inputs = RunInputs.from_dict(data)
     assert inputs.custom_description is False
     assert inputs.photo is None
+
+
+def test_inputs_from_before_skip_remixes_keep_remixes(run_inputs):
+    data = run_inputs.to_dict()
+    del data["skip_remixes"]
+    assert RunInputs.from_dict(data).skip_remixes is False
 
 
 @pytest.mark.parametrize("missing", REQUIRED_INPUTS)

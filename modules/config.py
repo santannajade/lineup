@@ -38,6 +38,8 @@ DEFAULT_KEEP_AWAKE = "1"
 # Two-letter country code (ISO 3166-1) for search and release availability.
 DEFAULT_MARKET = "US"
 
+DEFAULT_SKIP_REMIXES = "0"
+
 
 @dataclass(frozen=True)
 class Config:
@@ -48,6 +50,7 @@ class Config:
     request_interval_seconds: float
     keep_awake: bool
     market: str
+    skip_remixes: bool
 
 
 def client_id_is_set(client_id: str) -> bool:
@@ -109,6 +112,12 @@ def load_config(require_client_id: bool = True) -> Config:
             f"Error: MARKET must be a two-letter country code, like US or GB, got '{raw_market}'."
         )
 
+    raw_skip_remixes = os.getenv("SKIP_REMIXES", DEFAULT_SKIP_REMIXES).strip()
+    if raw_skip_remixes not in ("0", "1"):
+        raise LineupError(
+            f"Error: SKIP_REMIXES must be 1 (skip remixes) or 0 (keep them), got '{raw_skip_remixes}'."
+        )
+
     return Config(
         client_id=client_id,
         redirect_uri=redirect_uri,
@@ -117,4 +126,5 @@ def load_config(require_client_id: bool = True) -> Config:
         request_interval_seconds=request_interval_seconds,
         keep_awake=raw_keep_awake == "1",
         market=market,
+        skip_remixes=raw_skip_remixes == "1",
     )

@@ -71,9 +71,9 @@ class RunInputs:
     What a run was started with, saved in its state file. A resumed run
     always uses these, not the arguments it was resumed with.
 
-    The fields are in the order they're saved. `custom_description` and
-    `photo` have defaults because runs saved before PHOTO and DESCRIPTION
-    existed don't have them.
+    The fields are in the order they're saved. `custom_description`, `photo`
+    and `skip_remixes` have defaults because runs saved before PHOTO,
+    DESCRIPTION and SKIP_REMIXES existed don't have them.
     """
 
     lineup_file: str
@@ -85,6 +85,7 @@ class RunInputs:
     photo: str | None = None
     track_limit_per_artist: int
     market: str
+    skip_remixes: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
