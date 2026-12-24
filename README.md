@@ -261,6 +261,23 @@ variable set in your shell overrides `.env`. Every setting has a default, so onl
 | `SPOTIFY_REQUEST_INTERVAL_SECONDS` | `30` | Seconds between Spotify requests. `0` turns pacing off. |
 | `KEEP_AWAKE` | `1` | `1` keeps the computer awake during a playlist run (macOS only), `0` doesn't. |
 
+### Tesseract model
+
+lineup uses whichever English model your Tesseract install came with. Homebrew and apt
+install the "fast" one: small and quick, and the one lineup's OCR settings were tuned on. To try
+another model, such as the larger, slower
+[`tessdata_best`](https://github.com/tesseract-ocr/tessdata_best), download its
+`eng.traineddata` into a folder of its own and point Tesseract at that folder:
+
+```bash
+TESSDATA_PREFIX=~/tessdata_best make ocr IMAGE=poster.jpg
+```
+
+`TESSDATA_PREFIX` is Tesseract's own setting, not lineup's, so set it in your shell, not in
+`.env`. If the folder has no `eng.traineddata`, Tesseract stops with "Error opening data file".
+Run `TESSDATA_PREFIX=~/tessdata_best make ocr-score` to compare how a model does on the sample
+posters. Other models haven't been tested with lineup.
+
 ## Troubleshooting
 
 - **"Tesseract executable not found":** Tesseract isn't installed or isn't on your `PATH`.
