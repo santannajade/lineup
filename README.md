@@ -100,12 +100,17 @@ First it goes through the lines one at a time:
 ```
   Enter  keep line as one artist     s  split (pre-filled with a guess)
   e      edit the line               d  delete the line
-  b      go back one line            f  keep this and all remaining lines
+  j      join with the next line     b  go back one line
+  f      keep this and all remaining lines
   ?      show this help
 ```
 
 `s` pre-fills a comma-separated guess at where the names split, based on the gaps between words
 on the poster. Edit it and press Enter.
+
+Posters sometimes stack one name on two lines, so OCR puts its halves on separate lines. `j`
+joins the line with the next one (press it again for a third), then `s` or `e` puts the name
+back together: `HANNAH LAING, LUUK VAN DIJK, BRUTALISMUS 3000`.
 
 Then it shows the final list for a last pass:
 

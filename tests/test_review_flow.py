@@ -118,6 +118,45 @@ def test_f_keeps_this_and_every_remaining_line(prompts, capsys):
     assert "Kept lines 2-3 as they are." in capsys.readouterr().out
 
 
+def test_j_joins_the_line_with_the_next_for_a_split(prompts, capsys):
+    # HANNAH stacked over LAING: join, then split into the names.
+    asked = prompts("j", "s", "HANNAH LAING, LUUK VAN DIJK, BRUTALISMUS 3000", "")
+    lines = ["HANNAH LUUK VAN DIJK", "LAING BRUTALISMUS 3000", "MAU P"]
+    assert review_lines(lines) == ["HANNAH LAING", "LUUK VAN DIJK", "BRUTALISMUS 3000", "MAU P"]
+    out = capsys.readouterr().out
+    assert "[1/2] HANNAH LUUK VAN DIJK LAING BRUTALISMUS 3000" in out
+    assert asked[2][1] == "HANNAH,LUUK,VAN,DIJK,LAING,BRUTALISMUS,3000"
+
+
+def test_j_twice_joins_three_lines(prompts):
+    prompts("j", "j", "e", "LIVE FROM EARTH STAGE TAKEOVER")
+    assert review_lines(["LIVE FROM", "EARTH", "STAGE TAKEOVER"]) == [
+        "LIVE FROM EARTH STAGE TAKEOVER"
+    ]
+
+
+def test_j_keeps_word_positions_and_the_guess_splits_at_the_line_break(prompts):
+    # The next line starts back at the left, so LAING can't run into DIJK.
+    first = [Word("HANNAH", 0, 60, 20), Word("LUUK", 100, 40, 20), Word("DIJK", 145, 40, 20)]
+    second = [Word("LAING", 0, 50, 20), Word("BRUTALISMUS", 90, 110, 20)]
+    asked = prompts("j", "s", "HANNAH LAING, LUUK DIJK, BRUTALISMUS")
+    review_lines(["HANNAH LUUK DIJK", "LAING BRUTALISMUS"], [first, second])
+    assert asked[2][1] == "HANNAH,LUUK DIJK,LAING,BRUTALISMUS"
+
+
+def test_j_on_the_last_line_says_so(prompts, capsys):
+    prompts("", "j", "")
+    assert review_lines(["Air", "Justice"]) == ["Air", "Justice"]
+    assert "This is the last line; there's nothing to join it with." in capsys.readouterr().out
+
+
+def test_j_after_going_back_drops_both_lines_earlier_decisions(prompts, capsys):
+    prompts("d", "", "b", "b", "j", "", "")
+    assert review_lines(["HANNAH", "LAING", "MAU P"]) == ["HANNAH LAING", "MAU P"]
+    after_join = capsys.readouterr().out.split("[1/2] HANNAH LAING")[1]
+    assert "currently" not in after_join
+
+
 def test_an_unknown_command_points_to_help(prompts, capsys):
     prompts("x", "?", "")
     assert review_lines(["Air"]) == ["Air"]

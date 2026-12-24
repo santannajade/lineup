@@ -12,6 +12,9 @@ Rules, in order:
 2. A "B2B" word (OCR often reads it as "528") separates names and is dropped.
 3. An underscore separates names and is dropped (OCR tends to write "_"
    where there was a gap between names).
+4. A word that starts left of the word before it is on the next line (the
+   review joins lines when a poster stacks a name on two), so it starts a
+   new name.
 """
 
 from dataclasses import dataclass
@@ -43,6 +46,12 @@ def gap(left: Word, right: Word) -> int:
     return right.left - (left.left + left.width)
 
 
+def wraps_back(left: Word, right: Word) -> bool:
+    """True when `right` starts left of `left`: it's on the next line."""
+    assert left.left is not None and right.left is not None
+    return right.left < left.left
+
+
 def guess_names(words: list[Word]) -> list[str]:
     """Return the best-guess list of names for one line of words."""
 
@@ -62,7 +71,9 @@ def guess_names(words: list[Word]) -> list[str]:
 
     previous = None
     for word in words:
-        if previous is not None and (threshold is None or gap(previous, word) > threshold):
+        if previous is not None and (
+            threshold is None or gap(previous, word) > threshold or wraps_back(previous, word)
+        ):
             end_name()
         previous = word
 

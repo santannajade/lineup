@@ -1,6 +1,6 @@
 """
 The interactive review of a lineup: walks through lines (typically raw OCR
-output) one at a time so the operator can keep, split, edit or delete each one,
+output) one at a time so the operator can keep, split, edit, join or delete each one,
 then shows the final artist list for a last pass (add, edit, remove) before
 saving. Used by ocr.py after extraction and by review.py on a lineup file.
 """
@@ -17,7 +17,8 @@ RULE = "=" * 60
 LINE_HELP = """\
   Enter  keep line as one artist     s  split (pre-filled with a guess)
   e      edit the line               d  delete the line
-  b      go back one line            f  keep this and all remaining lines
+  j      join with the next line     b  go back one line
+  f      keep this and all remaining lines
   ?      show this help"""
 
 FINAL_HELP = """\
@@ -67,6 +68,9 @@ def review_lines(lines: list[str], line_words: list[list[Word]] | None = None) -
     better split guess. Returns the resulting list of artist names.
     """
 
+    # Copies, since j joins lines.
+    lines = list(lines)
+    words_by_line = list(line_words) if line_words else None
     total = len(lines)
     decisions: list[list[str] | None] = [None] * total  # names for each line, once decided
 
@@ -91,7 +95,7 @@ def review_lines(lines: list[str], line_words: list[list[Word]] | None = None) -
             names = [line]
 
         elif key == "s":
-            words = line_words[i] if line_words else words_from_text(line)
+            words = words_by_line[i] if words_by_line else words_from_text(line)
             guess = ",".join(guess_names(words))
             names = split_names(ask("  Names, separated by commas: ", default=guess))
             if not names:
@@ -107,6 +111,22 @@ def review_lines(lines: list[str], line_words: list[list[Word]] | None = None) -
 
         elif key == "d":
             names = []
+
+        elif key == "j":
+            # A poster can stack one name on two lines (HANNAH over LAING), which OCR
+            # reads as two lines. Joined, s or e can put the name back together.
+            if i == total - 1:
+                print("  This is the last line; there's nothing to join it with.")
+                continue
+            lines[i] = f"{line} {lines[i + 1]}"
+            del lines[i + 1]
+            if words_by_line:
+                words_by_line[i] = words_by_line[i] + words_by_line[i + 1]
+                del words_by_line[i + 1]
+            del decisions[i + 1]
+            decisions[i] = None  # the line changed, so an earlier decision no longer fits
+            total -= 1
+            continue
 
         elif key == "b":
             if i == 0:

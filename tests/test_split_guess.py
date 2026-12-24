@@ -48,3 +48,9 @@ def test_underscore_separates_and_is_dropped():
 
 def test_empty_line():
     assert guess_names([]) == []
+
+
+def test_a_word_back_at_the_left_starts_a_new_name():
+    # Two joined lines: LAING starts left of DIJK, though the "gap" is negative.
+    words = [word("LUUK", 100), word("DIJK", 147), word("LAING", 0), word("BRUTAL", 47)]
+    assert guess_names(words) == ["LUUK DIJK", "LAING BRUTAL"]
